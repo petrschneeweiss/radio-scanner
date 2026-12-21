@@ -1,5 +1,5 @@
 [Unit]
-Description=Aeroklub RTLSDR-Airband Scanner
+Description=RTLSDR-Airband Scanner
 After=network.target
 
 [Service]

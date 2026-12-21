@@ -3,33 +3,35 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "==> Aktualizace systému a instalace závislostí..."
+echo "==> [1/8] Aktualizace systému a instalace závislostí..."
 sudo apt-get update
 sudo apt-get install -y \
   git build-essential cmake pkg-config \
   libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev \
   librtlsdr-dev rtl-sdr python3 python3-venv python3-pip
 
-echo "==> Blacklist kernelového modulu DVB-T (dvb_usb_rtl28xxu)..."
+echo "==> [2/8] Blacklist kernelového modulu DVB-T (dvb_usb_rtl28xxu)..."
 sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf >/dev/null <<'EOF'
 blacklist dvb_usb_rtl28xxu
 blacklist rtl2832
 blacklist rtl2830
 EOF
 
-echo "==> Instalace udev pravidel..."
+echo "==> [3/8] Instalace udev pravidel..."
 sudo cp "$REPO_DIR/udev/20-rtlsdr.rules" /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 
-echo "==> Vytvoření uživatele 'radio' a adresářů..."
+echo "==> [4/8] Vytvoření uživatele 'radio' a adresářů (/etc/radio-scanner, /srv/radio-scanner/recordings)..."
 if ! id -u radio >/dev/null 2>&1; then
   sudo useradd -r -s /usr/sbin/nologin -G plugdev,audio radio
 fi
-sudo mkdir -p /etc/radio-scanner /var/lib/radio-scanner/recordings
-sudo chown -R radio:plugdev /var/lib/radio-scanner
+sudo mkdir -p /etc/radio-scanner /srv/radio-scanner/recordings
+sudo chown root:root /srv/radio-scanner
+sudo chmod 755 /srv/radio-scanner
+sudo chown -R radio:plugdev /srv/radio-scanner/recordings
 
-echo "==> Kompilace RTLSDR-Airband..."
+echo "==> [5/8] Kompilace RTLSDR-Airband (včetně -DSOAPYSDR=OFF)..."
 if [ ! -f /usr/local/bin/rtl_airband ]; then
   (
     TMP_DIR=$(mktemp -d)
@@ -41,9 +43,11 @@ if [ ! -f /usr/local/bin/rtl_airband ]; then
     make -j"$(nproc)"
     sudo make install
   )
+else
+  echo "    Binárka /usr/local/bin/rtl_airband už existuje, kompilace se přeskakuje."
 fi
 
-echo "==> Nasazení konfigurace a systemd služby..."
+echo "==> [6/8] Nasazení konfigurace a systemd služby radio-scanner..."
 if [ ! -f /etc/radio-scanner/rtl_airband.conf ]; then
   sudo cp "$REPO_DIR/config/rtl_airband.conf.template" /etc/radio-scanner/rtl_airband.conf
 fi
@@ -51,15 +55,14 @@ sudo cp "$REPO_DIR/systemd/radio-scanner.service" /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now radio-scanner.service
 
-
-echo "==> Nastavení oprávnění pro SFTP chroot a skupiny sftp-radio..."
+echo "==> [7/8] Nastavení oprávnění pro SFTP chroot a skupinu sftp-radio..."
 sudo groupadd -f sftp-radio
-sudo chown root:root /var/lib/radio-scanner
-sudo chmod 755 /var/lib/radio-scanner
-sudo chown radio:sftp-radio /var/lib/radio-scanner/recordings
-sudo chmod 750 /var/lib/radio-scanner/recordings
+sudo chown root:root /srv/radio-scanner
+sudo chmod 755 /srv/radio-scanner
+sudo chown radio:sftp-radio /srv/radio-scanner/recordings
+sudo chmod 2770 /srv/radio-scanner/recordings
 
-echo "==> Nasazení scanner.env, cleanup timeru a SSH drop-inu..."
+echo "==> [8/8] Nasazení scanner.env, cleanup timeru a SSH drop-inu..."
 if [ ! -f /etc/radio-scanner/scanner.env ]; then
   sudo cp "$REPO_DIR/config/scanner.env" /etc/radio-scanner/scanner.env
 fi

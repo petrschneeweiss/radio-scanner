@@ -1,29 +1,21 @@
-fft_size = 512;
-localtime = true;
-
 devices:
 (
   {
     type = "rtlsdr";
     index = 0;
-    gain = 32;
+    gain = 32.8;
     correction = 0;
-    centerfreq = 119.6;
+
     channels:
     (
       {
         freq = 119.605;
-        modulation = "am";
-        squelch_snr_threshold = 12;
         outputs:
         (
           {
             type = "file";
-            directory = "/var/lib/radio-scanner/recordings";
-            filename_template = "LKVY";
-            continuous = false;
-            include_freq = true;
-            dated_subdirectories = true;
+            directory = "/srv/radio-scanner/recordings";
+            filename_template = "{date}_{hour}.mp3";
           }
         );
       }
