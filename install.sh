@@ -31,14 +31,16 @@ sudo chown -R radio:plugdev /var/lib/radio-scanner
 
 echo "==> Kompilace RTLSDR-Airband..."
 if [ ! -f /usr/local/bin/rtl_airband ]; then
-  TMP_DIR=$(mktemp -d)
-  git clone --depth 1 https://github.com/szpajder/RTLSDR-Airband.git "$TMP_DIR/RTLSDR-Airband"
-  mkdir -p "$TMP_DIR/RTLSDR-Airband/build"
-  cd "$TMP_DIR/RTLSDR-Airband/build"
-  cmake -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF ..
-  make -j"$(nproc)"
-  sudo make install
-  rm -rf "$TMP_DIR"
+  (
+    TMP_DIR=$(mktemp -d)
+    trap 'rm -rf "${TMP_DIR:-}"' EXIT
+    git clone --depth 1 https://github.com/szpajder/RTLSDR-Airband.git "$TMP_DIR/RTLSDR-Airband"
+    mkdir -p "$TMP_DIR/RTLSDR-Airband/build"
+    cd "$TMP_DIR/RTLSDR-Airband/build"
+    cmake -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF ..
+    make -j"$(nproc)"
+    sudo make install
+  )
 fi
 
 echo "==> Nasazení konfigurace a systemd služby..."
@@ -47,7 +49,8 @@ if [ ! -f /etc/radio-scanner/rtl_airband.conf ]; then
 fi
 sudo cp "$REPO_DIR/systemd/radio-scanner.service" /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable radio-scanner.service
+sudo systemctl enable --now radio-scanner.service
+
 
 echo "==> Nastavení oprávnění pro SFTP chroot a skupiny sftp-radio..."
 sudo groupadd -f sftp-radio
@@ -67,7 +70,5 @@ sudo cp "$REPO_DIR/ssh/90-scanner-sftp.conf" /etc/ssh/sshd_config.d/
 sudo systemctl daemon-reload
 sudo systemctl enable --now radio-cleanup.timer
 sudo sshd -t && sudo systemctl reload ssh
-
-
 
 echo "Hotovo. Pro jistotu udělej reboot: sudo reboot"
