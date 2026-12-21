@@ -7,6 +7,20 @@ Samostatná „turnkey“ instalace VHF leteckého scanneru na **Raspberry Pi OS
 - **Anténa:** dočasně kus drátu pro testy; cílově venkovní **Sirio GP 108-136 LB** (po přechodu hlídat `gain` a případný FM filtr).
 - **Konfigurace:** `/etc/radio-scanner/rtl_airband.conf` (v repu je šablona s `correction = 0` a výchozím kanálem) a `/etc/radio-scanner/scanner.env` (`RETENTION_DAYS=30`).
 
+## Čistá instalace
+1. Nainstaluj `git` (na čerstvém RPi OS Lite nebývá předinstalovaný):
+   ```bash
+   sudo apt-get update && sudo apt-get install -y git
+
+   bash -n install.sh && sudo bash ./install.sh
+
+git clone [https://github.com/petrschneeweiss/radio-scanner.git](https://github.com/petrschneeweiss/radio-scanner.git)
+cd radio-scanner
+bash -n install.sh
+./install.sh
+sudo reboot
+
+
 ## Struktura repozitáře
 ```text
 radio-scanner/
