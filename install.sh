@@ -37,7 +37,7 @@ if [ ! -f /usr/local/bin/rtl_airband ]; then
     git clone --depth 1 https://github.com/szpajder/RTLSDR-Airband.git "$TMP_DIR/RTLSDR-Airband"
     mkdir -p "$TMP_DIR/RTLSDR-Airband/build"
     cd "$TMP_DIR/RTLSDR-Airband/build"
-    cmake -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF ..
+    cmake -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF -DSOAPYSDR=OFF ..
     make -j"$(nproc)"
     sudo make install
   )
