@@ -1,0 +1,7 @@
+[Unit]
+Description=Radio Scanner - cleanup old recordings
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/radio-scanner/scanner.env
+ExecStart=/bin/sh -c 'find "${RECORDINGS_DIR}" -type f -name "*.mp3" -mtime +${RETENTION_DAYS} -delete && find "${RECORDINGS_DIR}" -mindepth 1 -type d -empty -delete'
