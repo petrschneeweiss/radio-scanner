@@ -11,6 +11,9 @@ ExecStart=/opt/radio-scanner/venv/bin/uvicorn app:app --host 127.0.0.1 --port 80
 Restart=always
 RestartSec=5
 
+RuntimeDirectory=radio-scanner
+RuntimeDirectoryMode=0755
+
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
