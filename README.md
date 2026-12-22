@@ -29,15 +29,18 @@ radio-scanner/
 ├── install.sh
 ├── config/
 │   ├── rtl_airband.conf.template
-│   ├── nginx-radio-scanner.conf.template
-│   └── sudoers-radio-scanner.template
+│   ├── icecast.xml.template
+│   └── nginx-radio-scanner.conf.template
 ├── scripts/
-│   ├── radio-apply-config
+│   ├── radio-apply-request
 │   └── radio-tls-cert
 ├── systemd/
 │   ├── radio-scanner.service
 │   ├── radio-tuning.service
-│   └── radio-api.service
+│   ├── radio-api.service
+│   ├── radio-apply.path
+│   ├── radio-apply.service
+│   └── radio-icecast.service
 ├── backend/
 │   ├── app.py
 │   └── requirements.txt
@@ -49,6 +52,8 @@ radio-scanner/
 Placing on RPi
 /etc/radio-scanner/
 ├── rtl_airband.conf
+├── icecast.xml            # generuje install.sh, obsahuje hesla
+├── icecast-source.pass    # heslo zdroje pro rtl_airband (root, 600)
 └── tls/
     ├── fullchain.pem
     └── privkey.pem
@@ -60,7 +65,7 @@ Placing on RPi
     └── radio-scanner.conf
 
 /usr/local/bin/
-├── radio-apply-config
+├── radio-apply-request
 └── radio-tls-cert
 
 /opt/radio-scanner/
@@ -75,7 +80,13 @@ Placing on RPi
 └── recordings/
 
 /run/radio-scanner/
+├── inbox/        # požadavky z API (zapisuje radio-web)
+├── status/       # výsledky požadavků (zapisuje root služba)
 └── tuning.conf
+
+Architektura: API nemá root oprávnění. Zapíše JSON do inbox/, radio-apply.path
+spustí radio-apply.service (root), který požadavek ověří, aplikuje a výsledek
+zapíše do status/. Settings page výsledek dočítá přes GET /api/requests/{id}.
 
 /var/www/acme/
 

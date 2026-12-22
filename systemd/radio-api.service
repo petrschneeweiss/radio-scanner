@@ -13,6 +13,8 @@ RestartSec=5
 
 RuntimeDirectory=radio-scanner
 RuntimeDirectoryMode=0755
+# Zachová /run/radio-scanner (inbox, status, tuning.conf) i po restartu API.
+RuntimeDirectoryPreserve=yes
 
 NoNewPrivileges=true
 PrivateTmp=true

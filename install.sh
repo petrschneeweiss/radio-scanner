@@ -9,7 +9,13 @@ install_if_changed() {
   if [ -f "$dst" ] && cmp -s "$src" "$dst"; then
     changed=0
   fi
-  sudo install -m "$mode" -o root -g root "$src" "$dst"
+  if [ "$changed" -eq 1 ]; then
+    # Explicitní kontrola: v kontextu `||` se set -e neuplatní.
+    sudo install -m "$mode" -o root -g root "$src" "$dst" || {
+      echo "CHYBA: instalace $dst selhala" >&2
+      exit 1
+    }
+  fi
   return "$changed"
 }
 
@@ -19,8 +25,12 @@ sudo apt-get update -qq
 sudo apt-get install -y -qq \
   acl git build-essential cmake pkg-config \
   libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev \
-  librtlsdr-dev rtl-sdr nginx openssl \
+  librtlsdr-dev rtl-sdr nginx openssl icecast2 \
   python3 python3-venv python3-pip
+
+# Debian icecast2 se po instalaci sám spustí na 0.0.0.0:8000, což koliduje s API.
+# Používáme vlastní jednotku radio-icecast.service na 127.0.0.1:8001.
+sudo systemctl disable --now icecast2.service 2>/dev/null || true
 
 echo "==> [2/10] Blacklist kernelového modulu DVB-T (dvb_usb_rtl28xxu)..."
 TMP_BL="$(mktemp)"
@@ -94,9 +104,24 @@ if [ ! -f /etc/radio-scanner/scanner.env ]; then
   sudo install -m 0644 -o root -g root "$REPO_DIR/config/scanner.env" /etc/radio-scanner/scanner.env
 fi
 
+# Icecast pro poslech: heslo zdroje (čte radio-apply-request) a konfigurace s obou hesly.
+# Vygeneruje se jen jednou, další běhy instalace hesla nemění.
+ICECAST_PASS=/etc/radio-scanner/icecast-source.pass
+if [ ! -f "$ICECAST_PASS" ]; then
+  sudo sh -c "umask 077 && openssl rand -hex 24 > '$ICECAST_PASS'"
+fi
+if [ ! -f /etc/radio-scanner/icecast.xml ]; then
+  ADMIN_PASS="$(openssl rand -hex 24)"
+  SOURCE_PASS="$(sudo cat "$ICECAST_PASS")"
+  sed -e "s/__SOURCE_PASSWORD__/${SOURCE_PASS}/g" -e "s/__ADMIN_PASSWORD__/${ADMIN_PASS}/g" \
+    "$REPO_DIR/config/icecast.xml.template" \
+    | sudo sh -c 'umask 027 && cat > /etc/radio-scanner/icecast.xml'
+  sudo chown root:icecast2 /etc/radio-scanner/icecast.xml
+fi
+
 SYSTEMD_CHANGED=0
 API_UNIT_CHANGED=0
-for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer; do
+for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer radio-apply.service radio-apply.path radio-icecast.service; do
   install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
 done
 for unit in radio-tuning.service radio-api.service; do
@@ -121,14 +146,13 @@ if [ "$SSH_CHANGED" -eq 1 ]; then
   sudo systemctl reload ssh
 fi
 
-echo "==> [8/10] Instalace helperů, sudoers, webu a backendu (FastAPI venv)..."
-sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-apply-config" /usr/local/bin/radio-apply-config
+echo "==> [8/10] Instalace helperů, webu a backendu (FastAPI venv)..."
+sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-apply-request" /usr/local/bin/radio-apply-request
 sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-tls-cert" /usr/local/bin/radio-tls-cert
 
-if [ -f "$REPO_DIR/config/sudoers-radio-scanner.template" ]; then
-  sudo install -m 0440 -o root -g root "$REPO_DIR/config/sudoers-radio-scanner.template" /etc/sudoers.d/radio-scanner
-  sudo visudo -cf /etc/sudoers.d/radio-scanner
-fi
+# Pozůstatky po starém sudo řešení (sudoers pravidlo a helper) odstraníme,
+# aby po upgradu nezůstal root přístup navíc.
+sudo rm -f /etc/sudoers.d/radio-scanner /usr/local/bin/radio-apply-config
 
 API_CHANGED=0
 install_if_changed 0644 "$REPO_DIR/backend/app.py" /opt/radio-scanner/backend/app.py || API_CHANGED=1
@@ -217,6 +241,7 @@ echo "==> [10/10] Aktivace systemd služeb a timerů..."
 if [ "$SYSTEMD_CHANGED" -eq 1 ]; then
   sudo systemctl daemon-reload
 fi
+sudo systemctl enable --now radio-icecast.service
 sudo systemctl enable --now radio-scanner.service
 sudo systemctl enable --now radio-cleanup.timer
 if [ -f /etc/systemd/system/radio-api.service ]; then
@@ -225,5 +250,6 @@ if [ -f /etc/systemd/system/radio-api.service ]; then
     sudo systemctl restart radio-api.service
   fi
 fi
+sudo systemctl enable --now radio-apply.path
 
 echo "Hotovo. Při prvním nasazení nebo změně blacklistu/udev udělej reboot: sudo reboot"

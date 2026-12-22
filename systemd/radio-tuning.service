@@ -1,6 +1,7 @@
 [Unit]
 Description=RTLSDR-Airband Tuning Mode (no recording)
-After=network.target
+After=network.target radio-icecast.service
+Wants=radio-icecast.service
 
 [Service]
 Type=simple

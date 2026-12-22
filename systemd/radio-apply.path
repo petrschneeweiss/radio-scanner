@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch radio-scanner request inbox
+
+[Path]
+PathChanged=/run/radio-scanner/inbox
+Unit=radio-apply.service
+
+[Install]
+WantedBy=multi-user.target

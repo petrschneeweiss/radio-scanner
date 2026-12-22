@@ -1,79 +1,61 @@
+import json
+import os
 import re
+import secrets
 import socket
 import subprocess
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+# API nic nespouští s root právy. Požadavky zapisuje do inboxu a výsledek čte
+# z adresáře status. Zpracovává je root služba radio-apply.service, kterou
+# spouští path unit radio-apply.path (viz scripts/radio-apply-request).
+RUN_DIR = Path("/run/radio-scanner")
+INBOX_DIR = RUN_DIR / "inbox"
+STATUS_DIR = RUN_DIR / "status"
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
-TUNING_TMP_DIR = Path("/tmp/radio-scanner-tuning")
 CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 CERT_PATH = Path("/etc/radio-scanner/tls/fullchain.pem")
-HELPER_APPLY = "/usr/local/bin/radio-apply-config"
-HELPER_TLS = "/usr/local/bin/radio-tls-cert"
+REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 
-app = FastAPI(title="Radio Scanner API")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # RuntimeDirectory vytváří /run/radio-scanner, podadresáře si necháváme my
+    # (vlastník radio-web, takže je může zapisovat API).
+    INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    STATUS_DIR.mkdir(parents=True, exist_ok=True)
+    yield
+
+
+app = FastAPI(title="Radio Scanner API", lifespan=lifespan)
 
 
 class ScannerConfig(BaseModel):
     freq_mhz: float = Field(..., ge=24.0, le=1766.0)
     gain: float = Field(..., ge=0.0, le=50.0)
-    squelch_threshold: float = Field(..., le=0.0)
+    squelch_threshold: float = Field(..., ge=-200.0, le=0.0)
     mp3_bitrate: int = Field(128, ge=32, le=320)
-    filename_template: str = Field("%y%m%d_%H%M%S.mp3")
+    filename_template: str = Field("%y%m%d_%H%M%S.mp3", pattern=r"^[A-Za-z0-9_%.-]+\.mp3$")
 
 
 class SanRequest(BaseModel):
     sans: list[str]
 
 
-def render_conf(cfg: ScannerConfig, record: bool) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9_%.-]+\.mp3", cfg.filename_template):
-        raise HTTPException(status_code=400, detail="Neplatný filename_template")
-    centerfreq = int(round(cfg.freq_mhz * 1_000_000))
-    gain_str = f"{cfg.gain:.1f}".replace(",", ".")
-    squelch_int = int(round(cfg.squelch_threshold))
-    if record:
-        outputs = f"""
-        outputs:
-        (
-          {{
-            type = "file";
-            directory = "{RECORDINGS_DIR}";
-            filename_template = "{cfg.filename_template}";
-            bitrate = {cfg.mp3_bitrate};
-          }}
-        );"""
-    else:
-        outputs = f"""
-        outputs:
-        (
-          {{
-            type = "file";
-            directory = "{TUNING_TMP_DIR}";
-            filename_template = "tuning.mp3";
-            bitrate = {cfg.mp3_bitrate};
-          }}
-        );"""
-    return f"""devices:
-(
-  {{
-    type = "rtlsdr";
-    index = 0;
-    centerfreq = {centerfreq};
-    gain = {gain_str};
-    correction = 0;
-
-    channels:
-    (
-      {{
-        freq = {cfg.freq_mhz:.3f};
-        squelch_threshold = {squelch_int};{outputs}
-      }}
-    );
-  }}
-);
-"""
+def enqueue(action: str, payload: dict) -> str:
+    """Zapíše požadavek do inboxu atomicky (tmp soubor + přejmenování)."""
+    request_id = secrets.token_hex(16)
+    body = json.dumps({"id": request_id, "action": action, **payload}).encode("utf-8")
+    tmp = INBOX_DIR / f".{request_id}.tmp"
+    tmp.write_bytes(body)
+    # Prefix s časem zajišťuje pořadí zpracování.
+    os.replace(tmp, INBOX_DIR / f"{time.time_ns():020d}-{request_id}.json")
+    return request_id
 
 
 def parse_conf(path: Path) -> dict:
@@ -103,6 +85,14 @@ def parse_conf(path: Path) -> dict:
     return data
 
 
+def normalize_san(part: str) -> str:
+    # OpenSSL vypisuje IP jako "IP Address:x", naše validace čeká "IP:x".
+    part = part.strip()
+    if part.startswith("IP Address:"):
+        return "IP:" + part[len("IP Address:"):]
+    return part
+
+
 @app.get("/api/config")
 def get_config():
     return parse_conf(CONF_PATH)
@@ -114,37 +104,36 @@ def list_recordings():
         return {"files": []}
     items = []
     for p in sorted(RECORDINGS_DIR.glob("*.mp3"), key=lambda x: x.stat().st_mtime, reverse=True):
-        if p.name.endswith(".tmp"):
-            continue
         st = p.stat()
         items.append({"name": p.name, "size": st.st_size, "mtime": int(st.st_mtime)})
     return {"files": items}
 
 
-@app.post("/api/config")
+@app.post("/api/config", status_code=202)
 def save_config(cfg: ScannerConfig):
-    payload = render_conf(cfg, record=True).encode("utf-8")
-    proc = subprocess.run(["sudo", "-n", HELPER_APPLY, "record"], input=payload, capture_output=True)
-    if proc.returncode != 0:
-        raise HTTPException(status_code=500, detail=proc.stderr.decode("utf-8", "ignore"))
-    return {"status": "ok", "centerfreq": int(round(cfg.freq_mhz * 1_000_000))}
+    return {"request_id": enqueue("record", cfg.model_dump())}
 
 
-@app.post("/api/tuning/start")
+@app.post("/api/tuning/start", status_code=202)
 def start_tuning(cfg: ScannerConfig):
-    payload = render_conf(cfg, record=False).encode("utf-8")
-    proc = subprocess.run(["sudo", "-n", HELPER_APPLY, "tuning-start"], input=payload, capture_output=True)
-    if proc.returncode != 0:
-        raise HTTPException(status_code=500, detail=proc.stderr.decode("utf-8", "ignore"))
-    return {"status": "tuning"}
+    return {"request_id": enqueue("tuning-start", cfg.model_dump())}
 
 
-@app.post("/api/tuning/stop")
+@app.post("/api/tuning/stop", status_code=202)
 def stop_tuning():
-    proc = subprocess.run(["sudo", "-n", HELPER_APPLY, "tuning-stop"], capture_output=True)
-    if proc.returncode != 0:
-        raise HTTPException(status_code=500, detail=proc.stderr.decode("utf-8", "ignore"))
-    return {"status": "recording"}
+    return {"request_id": enqueue("tuning-stop", {})}
+
+
+@app.get("/api/requests/{request_id}")
+def request_status(request_id: str):
+    if not REQUEST_ID_RE.fullmatch(request_id):
+        raise HTTPException(status_code=400, detail="Neplatné ID požadavku")
+    status_file = STATUS_DIR / f"{request_id}.json"
+    if status_file.exists():
+        return json.loads(status_file.read_text(encoding="utf-8"))
+    if any(INBOX_DIR.glob(f"*-{request_id}.json")):
+        return {"id": request_id, "state": "queued"}
+    raise HTTPException(status_code=404, detail="Neznámý požadavek")
 
 
 @app.get("/api/tls/info")
@@ -154,20 +143,18 @@ def tls_info():
         return {"sans": defaults}
     out = subprocess.run(
         ["openssl", "x509", "-in", str(CERT_PATH), "-noout", "-ext", "subjectAltName"],
-        capture_output=True, text=True
+        capture_output=True, text=True, timeout=10,
     )
-    sans = [part.strip() for part in out.stdout.replace("X509v3 Subject Alternative Name:", "").split(",") if part.strip()]
+    body = out.stdout.replace("X509v3 Subject Alternative Name:", "")
+    sans = [normalize_san(part) for part in body.split(",") if part.strip()]
     return {"sans": sans or defaults}
 
 
-@app.post("/api/tls/regenerate")
+@app.post("/api/tls/regenerate", status_code=202)
 def regenerate_tls(req: SanRequest):
     if not req.sans:
         raise HTTPException(status_code=400, detail="Chybí SAN položky")
     for entry in req.sans:
         if not re.fullmatch(r"(DNS:[A-Za-z0-9.-]+|IP:[0-9a-fA-F:.]+)", entry):
             raise HTTPException(status_code=400, detail=f"Neplatný SAN: {entry}")
-    proc = subprocess.run(["sudo", "-n", HELPER_TLS, *req.sans], capture_output=True)
-    if proc.returncode != 0:
-        raise HTTPException(status_code=500, detail=proc.stderr.decode("utf-8", "ignore"))
-    return {"status": "ok", "sans": req.sans}
+    return {"request_id": enqueue("tls-regen", {"sans": req.sans})}

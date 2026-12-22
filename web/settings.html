@@ -34,6 +34,9 @@
         <button type="button" id="tuning-start">Poslech při ladění (bez zápisu)</button>
         <button type="button" id="tuning-stop">Ukončit poslech</button>
       </div>
+      <div class="row">
+        <audio id="listen" controls preload="none" style="width:100%"></audio>
+      </div>
     </fieldset>
   </form>
 
@@ -127,33 +130,54 @@
       }
     }
 
+    // Požadavek se předá API (202 + request_id) a pak se čeká na výsledek,
+    // který zpracovává root služba radio-apply.service.
+    async function submitAndWait(url, body) {
+      const opts = { method: 'POST' };
+      if (body !== undefined) {
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify(body);
+      }
+      const { request_id } = await callApi(url, opts);
+      setStatus('ok', 'Požadavek přijat, čekám na zpracování…');
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        const st = await callApi(`/api/requests/${encodeURIComponent(request_id)}`);
+        if (st.state === 'queued') continue;
+        setStatus(st.state === 'ok' ? 'ok' : 'err', st.message);
+        return st.state;
+      }
+      throw new Error('Požadavek se nezpracoval do 2 minut, zkontroluj stav služeb.');
+    }
+
+    // Přehrávač ukazuje na stream jen během poslechu.
+    function setListen(on) {
+      const audio = document.getElementById('listen');
+      if (on) {
+        audio.src = `/listen/tuning.mp3?t=${Date.now()}`;
+      } else {
+        audio.pause();
+        audio.removeAttribute('src');
+      }
+      audio.load();
+    }
+
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      withBusy(e.submitter, async () => {
-        const out = await callApi('/api/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(getCfg())
-        });
-        setStatus('ok', JSON.stringify(out, null, 2));
-      });
+      withBusy(e.submitter, () => submitAndWait('/api/config', getCfg()));
     });
 
     document.getElementById('tuning-start').addEventListener('click', (e) => {
       withBusy(e.currentTarget, async () => {
-        const out = await callApi('/api/tuning/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(getCfg())
-        });
-        setStatus('ok', JSON.stringify(out, null, 2));
+        const state = await submitAndWait('/api/tuning/start', getCfg());
+        if (state === 'ok') setListen(true);
       });
     });
 
     document.getElementById('tuning-stop').addEventListener('click', (e) => {
       withBusy(e.currentTarget, async () => {
-        const out = await callApi('/api/tuning/stop', { method: 'POST' });
-        setStatus('ok', JSON.stringify(out, null, 2));
+        await submitAndWait('/api/tuning/stop');
+        setListen(false);
       });
     });
 
@@ -162,12 +186,7 @@
         const sans = document.getElementById('sans').value
           .split('\n').map(s => s.trim()).filter(Boolean);
         if (sans.length === 0) throw new Error('Zadej alespoň jednu SAN položku.');
-        const out = await callApi('/api/tls/regenerate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sans })
-        });
-        setStatus('ok', JSON.stringify(out, null, 2));
+        await submitAndWait('/api/tls/regenerate', { sans });
       });
     });
 

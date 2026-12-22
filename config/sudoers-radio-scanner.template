@@ -1,2 +1,0 @@
-radio-web ALL=(root) NOPASSWD: /usr/local/bin/radio-apply-config
-radio-web ALL=(root) NOPASSWD: /usr/local/bin/radio-tls-cert

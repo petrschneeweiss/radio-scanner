@@ -1,0 +1,21 @@
+[Unit]
+Description=Icecast server for radio-scanner tuning stream (localhost only)
+After=network.target
+
+[Service]
+Type=simple
+User=icecast2
+Group=icecast2
+ExecStart=/usr/bin/icecast2 -c /etc/radio-scanner/icecast.xml
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/icecast2
+ReadOnlyPaths=/etc/radio-scanner
+
+[Install]
+WantedBy=multi-user.target
