@@ -15,6 +15,7 @@ Samostatná „turnkey“ instalace VHF leteckého scanneru na **Raspberry Pi OS
 
    bash -n install.sh && sudo bash ./install.sh
 
+
 git clone [https://github.com/petrschneeweiss/radio-scanner.git](https://github.com/petrschneeweiss/radio-scanner.git)
 cd radio-scanner
 bash -n install.sh
