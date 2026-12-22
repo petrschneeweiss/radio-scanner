@@ -95,12 +95,20 @@ if [ ! -f /etc/radio-scanner/scanner.env ]; then
 fi
 
 SYSTEMD_CHANGED=0
+API_UNIT_CHANGED=0
 for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer; do
   install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
 done
 for unit in radio-tuning.service radio-api.service; do
   if [ -f "$REPO_DIR/systemd/$unit" ]; then
-    install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
+    changed_this=0
+    install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || changed_this=1
+    if [ "$changed_this" -eq 1 ]; then
+      SYSTEMD_CHANGED=1
+      if [ "$unit" = "radio-api.service" ]; then
+        API_UNIT_CHANGED=1
+      fi
+    fi
   fi
 done
 
@@ -124,19 +132,27 @@ fi
 
 API_CHANGED=0
 install_if_changed 0644 "$REPO_DIR/backend/app.py" /opt/radio-scanner/backend/app.py || API_CHANGED=1
-if [ -f "$REPO_DIR/backend/requirements.txt" ]; then
-  REQ_CHANGED=0
-  install_if_changed 0644 "$REPO_DIR/backend/requirements.txt" /opt/radio-scanner/backend/requirements.txt || REQ_CHANGED=1
-  if [ ! -x /opt/radio-scanner/venv/bin/uvicorn ]; then
-    sudo python3 -m venv /opt/radio-scanner/venv
-    REQ_CHANGED=1
-  fi
-  if [ "$REQ_CHANGED" -eq 1 ]; then
-    sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q --upgrade pip
-    sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q -r /opt/radio-scanner/backend/requirements.txt
-    API_CHANGED=1
-  fi
+
+if [ ! -f "$REPO_DIR/backend/requirements.txt" ]; then
+  echo "CHYBA: Chybí $REPO_DIR/backend/requirements.txt" >&2
+  exit 1
 fi
+
+REQ_CHANGED=0
+install_if_changed 0644 "$REPO_DIR/backend/requirements.txt" /opt/radio-scanner/backend/requirements.txt || REQ_CHANGED=1
+
+if [ ! -x /opt/radio-scanner/venv/bin/uvicorn ] || [ ! -x /opt/radio-scanner/venv/bin/python ]; then
+  sudo rm -rf /opt/radio-scanner/venv
+  sudo python3 -m venv /opt/radio-scanner/venv
+  REQ_CHANGED=1
+fi
+
+if [ "$REQ_CHANGED" -eq 1 ]; then
+  sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q --upgrade pip
+  sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q -r /opt/radio-scanner/backend/requirements.txt
+  API_CHANGED=1
+fi
+
 sudo chown -R radio-web:radio-web /opt/radio-scanner
 
 sudo install -m 0644 -o root -g root "$REPO_DIR/web/index.html" /srv/radio-scanner/web/index.html
@@ -205,7 +221,7 @@ sudo systemctl enable --now radio-scanner.service
 sudo systemctl enable --now radio-cleanup.timer
 if [ -f /etc/systemd/system/radio-api.service ]; then
   sudo systemctl enable --now radio-api.service
-  if [ "$API_CHANGED" -eq 1 ]; then
+  if [ "$API_CHANGED" -eq 1 ] || [ "$API_UNIT_CHANGED" -eq 1 ]; then
     sudo systemctl restart radio-api.service
   fi
 fi

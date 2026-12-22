@@ -7,7 +7,7 @@ Type=simple
 User=radio-web
 Group=radio-web
 WorkingDirectory=/opt/radio-scanner/backend
-ExecStart=/opt/radio-scanner/venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
+ExecStart=/opt/radio-scanner/venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=always
 RestartSec=5
 

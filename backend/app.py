@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
+CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 CERT_PATH = Path("/etc/radio-scanner/tls/fullchain.pem")
 HELPER_APPLY = "/usr/local/bin/radio-apply-config"
 HELPER_TLS = "/usr/local/bin/radio-tls-cert"
@@ -29,6 +30,8 @@ def render_conf(cfg: ScannerConfig, record: bool) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_%.-]+\.mp3", cfg.filename_template):
         raise HTTPException(status_code=400, detail="Neplatný filename_template")
     centerfreq = int(round(cfg.freq_mhz * 1_000_000))
+    gain_str = f"{cfg.gain:.1f}".replace(",", ".")
+    squelch_int = int(round(cfg.squelch_threshold))
     outputs = ""
     if record:
         outputs = f"""
@@ -47,19 +50,51 @@ def render_conf(cfg: ScannerConfig, record: bool) -> str:
     type = "rtlsdr";
     index = 0;
     centerfreq = {centerfreq};
-    gain = {cfg.gain};
+    gain = {gain_str};
     correction = 0;
 
     channels:
     (
       {{
         freq = {cfg.freq_mhz:.3f};
-        squelch_threshold = {cfg.squelch_threshold:.1f};{outputs}
+        squelch_threshold = {squelch_int};{outputs}
       }}
     );
   }}
 );
 """
+
+
+def parse_conf(path: Path) -> dict:
+    data = {
+        "freq_mhz": 119.605,
+        "gain": 32.8,
+        "squelch_threshold": -30,
+        "mp3_bitrate": 128,
+        "filename_template": "%y%m%d_%H%M%S.mp3",
+    }
+    if not path.exists():
+        return data
+
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    if m := re.search(r"\bgain\s*=\s*([0-9]+(?:[.,][0-9]+)?)", text):
+        data["gain"] = float(m.group(1).replace(",", "."))
+    if m := re.search(r"\bfreq\s*=\s*([0-9]+(?:[.,][0-9]+)?)", text):
+        data["freq_mhz"] = float(m.group(1).replace(",", "."))
+    elif m := re.search(r"\bcenterfreq\s*=\s*([0-9]+)", text):
+        data["freq_mhz"] = round(int(m.group(1)) / 1_000_000, 3)
+    if m := re.search(r"\bsquelch_threshold\s*=\s*(-?[0-9]+)", text):
+        data["squelch_threshold"] = int(m.group(1))
+    if m := re.search(r'filename_template\s*=\s*"([^"]+)"', text):
+        data["filename_template"] = m.group(1)
+    if m := re.search(r"\bbitrate\s*=\s*([0-9]+)", text):
+        data["mp3_bitrate"] = int(m.group(1))
+    return data
+
+
+@app.get("/api/config")
+def get_config():
+    return parse_conf(CONF_PATH)
 
 
 @app.get("/api/recordings")
