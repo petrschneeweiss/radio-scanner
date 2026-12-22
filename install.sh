@@ -3,80 +3,211 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "==> [1/8] Aktualizace systému a instalace závislostí..."
-sudo apt-get update
-sudo apt-get install -y \
-  git build-essential cmake pkg-config \
-  libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev \
-  librtlsdr-dev rtl-sdr python3 python3-venv python3-pip
+install_if_changed() {
+  local mode="$1" src="$2" dst="$3"
+  local changed=1
+  if [ -f "$dst" ] && cmp -s "$src" "$dst"; then
+    changed=0
+  fi
+  sudo install -m "$mode" -o root -g root "$src" "$dst"
+  return "$changed"
+}
 
-echo "==> [2/8] Blacklist kernelového modulu DVB-T (dvb_usb_rtl28xxu)..."
-sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf >/dev/null <<'EOF'
+echo "==> [1/10] Aktualizace systému a instalace závislostí..."
+export DEBIAN_FRONTEND=noninteractive
+sudo apt-get update -qq
+sudo apt-get install -y -qq \
+  acl git build-essential cmake pkg-config \
+  libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev \
+  librtlsdr-dev rtl-sdr nginx openssl \
+  python3 python3-venv python3-pip
+
+echo "==> [2/10] Blacklist kernelového modulu DVB-T (dvb_usb_rtl28xxu)..."
+TMP_BL="$(mktemp)"
+cat >"$TMP_BL" <<'EOF'
 blacklist dvb_usb_rtl28xxu
 blacklist rtl2832
 blacklist rtl2830
 EOF
+BL_CHANGED=0
+install_if_changed 0644 "$TMP_BL" /etc/modprobe.d/blacklist-rtlsdr.conf || BL_CHANGED=1
+rm -f "$TMP_BL"
 
-echo "==> [3/8] Instalace udev pravidel..."
-sudo cp "$REPO_DIR/udev/20-rtlsdr.rules" /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+echo "==> [3/10] Instalace udev pravidel..."
+UDEV_CHANGED=0
+install_if_changed 0644 "$REPO_DIR/udev/20-rtlsdr.rules" /etc/udev/rules.d/20-rtlsdr.rules || UDEV_CHANGED=1
+if [ "$UDEV_CHANGED" -eq 1 ]; then
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger
+fi
 
-echo "==> [4/8] Vytvoření uživatele 'radio' a adresářů (/etc/radio-scanner, /srv/radio-scanner/recordings)..."
+echo "==> [4/10] Vytvoření uživatelů a adresářů..."
 if ! id -u radio >/dev/null 2>&1; then
   sudo useradd -r -s /usr/sbin/nologin -G plugdev,audio radio
 fi
-sudo mkdir -p /etc/radio-scanner /srv/radio-scanner/recordings
-sudo chown root:root /srv/radio-scanner
-sudo chmod 755 /srv/radio-scanner
-sudo chown -R radio:plugdev /srv/radio-scanner/recordings
+if ! id -u radio-web >/dev/null 2>&1; then
+  sudo useradd -r -s /usr/sbin/nologin radio-web
+fi
 
-echo "==> [5/8] Kompilace RTLSDR-Airband (včetně -DSOAPYSDR=OFF)..."
-if [ ! -f /usr/local/bin/rtl_airband ]; then
+sudo mkdir -p \
+  /etc/radio-scanner/tls \
+  /etc/nginx/snippets \
+  /var/www/acme \
+  /srv/radio-scanner/recordings \
+  /srv/radio-scanner/web \
+  /opt/radio-scanner/backend
+
+echo "==> [5/10] Kompilace RTLSDR-Airband (včetně -DSOAPYSDR=OFF)..."
+if [ ! -x /usr/local/bin/rtl_airband ]; then
   (
-    TMP_DIR=$(mktemp -d)
+    TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "${TMP_DIR:-}"' EXIT
     git clone --depth 1 https://github.com/szpajder/RTLSDR-Airband.git "$TMP_DIR/RTLSDR-Airband"
-    mkdir -p "$TMP_DIR/RTLSDR-Airband/build"
-    cd "$TMP_DIR/RTLSDR-Airband/build"
-    cmake -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF -DSOAPYSDR=OFF ..
-    make -j"$(nproc)"
-    sudo make install
+    cmake -S "$TMP_DIR/RTLSDR-Airband" -B "$TMP_DIR/RTLSDR-Airband/build" \
+      -DPLATFORM=generic -DNFM=OFF -DPULSEAUDIO=OFF -DSOAPYSDR=OFF
+    cmake --build "$TMP_DIR/RTLSDR-Airband/build" -j"$(nproc)"
+    sudo cmake --install "$TMP_DIR/RTLSDR-Airband/build"
   )
 else
   echo "    Binárka /usr/local/bin/rtl_airband už existuje, kompilace se přeskakuje."
 fi
 
-echo "==> [6/8] Nasazení konfigurace a systemd služby radio-scanner..."
-if [ ! -f /etc/radio-scanner/rtl_airband.conf ]; then
-  sudo cp "$REPO_DIR/config/rtl_airband.conf.template" /etc/radio-scanner/rtl_airband.conf
-fi
-sudo cp "$REPO_DIR/systemd/radio-scanner.service" /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now radio-scanner.service
-
-echo "==> [7/8] Nastavení oprávnění pro SFTP chroot, skupinu sftp-radio a ACL pro pi..."
-sudo apt-get install -y acl
+echo "==> [6/10] Nastavení oprávnění pro SFTP chroot, skupinu sftp-radio a ACL..."
 sudo groupadd -f sftp-radio
 sudo chown root:root /srv/radio-scanner
 sudo chmod 755 /srv/radio-scanner
 sudo chown radio:sftp-radio /srv/radio-scanner/recordings
 sudo chmod 2770 /srv/radio-scanner/recordings
+
 if id -u pi >/dev/null 2>&1; then
   sudo setfacl -m u:pi:rwx -d -m u:pi:rwx /srv/radio-scanner/recordings
 fi
-
-
-echo "==> [8/8] Nasazení scanner.env, cleanup timeru a SSH drop-inu..."
-if [ ! -f /etc/radio-scanner/scanner.env ]; then
-  sudo cp "$REPO_DIR/config/scanner.env" /etc/radio-scanner/scanner.env
+if id -u www-data >/dev/null 2>&1; then
+  sudo setfacl -m u:www-data:rx -d -m u:www-data:r /srv/radio-scanner/recordings
 fi
-sudo cp "$REPO_DIR/systemd/radio-cleanup.service" /etc/systemd/system/
-sudo cp "$REPO_DIR/systemd/radio-cleanup.timer" /etc/systemd/system/
-sudo cp "$REPO_DIR/ssh/90-scanner-sftp.conf" /etc/ssh/sshd_config.d/
 
-sudo systemctl daemon-reload
+echo "==> [7/10] Nasazení konfigurace scanneru, cleanup timeru a SSH drop-inu..."
+if [ ! -f /etc/radio-scanner/rtl_airband.conf ]; then
+  sudo install -m 0644 -o root -g root "$REPO_DIR/config/rtl_airband.conf.template" /etc/radio-scanner/rtl_airband.conf
+fi
+if [ ! -f /etc/radio-scanner/scanner.env ]; then
+  sudo install -m 0644 -o root -g root "$REPO_DIR/config/scanner.env" /etc/radio-scanner/scanner.env
+fi
+
+SYSTEMD_CHANGED=0
+for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer; do
+  install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
+done
+for unit in radio-tuning.service radio-api.service; do
+  if [ -f "$REPO_DIR/systemd/$unit" ]; then
+    install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
+  fi
+done
+
+SSH_CHANGED=0
+if [ -f "$REPO_DIR/ssh/90-scanner-sftp.conf" ]; then
+  install_if_changed 0644 "$REPO_DIR/ssh/90-scanner-sftp.conf" /etc/ssh/sshd_config.d/90-scanner-sftp.conf || SSH_CHANGED=1
+fi
+if [ "$SSH_CHANGED" -eq 1 ]; then
+  sudo sshd -t
+  sudo systemctl reload ssh
+fi
+
+echo "==> [8/10] Instalace helperů, sudoers, webu a backendu (FastAPI venv)..."
+sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-apply-config" /usr/local/bin/radio-apply-config
+sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-tls-cert" /usr/local/bin/radio-tls-cert
+
+if [ -f "$REPO_DIR/config/sudoers-radio-scanner.template" ]; then
+  sudo install -m 0440 -o root -g root "$REPO_DIR/config/sudoers-radio-scanner.template" /etc/sudoers.d/radio-scanner
+  sudo visudo -cf /etc/sudoers.d/radio-scanner
+fi
+
+API_CHANGED=0
+install_if_changed 0644 "$REPO_DIR/backend/app.py" /opt/radio-scanner/backend/app.py || API_CHANGED=1
+if [ -f "$REPO_DIR/backend/requirements.txt" ]; then
+  REQ_CHANGED=0
+  install_if_changed 0644 "$REPO_DIR/backend/requirements.txt" /opt/radio-scanner/backend/requirements.txt || REQ_CHANGED=1
+  if [ ! -x /opt/radio-scanner/venv/bin/uvicorn ]; then
+    sudo python3 -m venv /opt/radio-scanner/venv
+    REQ_CHANGED=1
+  fi
+  if [ "$REQ_CHANGED" -eq 1 ]; then
+    sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q --upgrade pip
+    sudo /opt/radio-scanner/venv/bin/pip install --disable-pip-version-check -q -r /opt/radio-scanner/backend/requirements.txt
+    API_CHANGED=1
+  fi
+fi
+sudo chown -R radio-web:radio-web /opt/radio-scanner
+
+sudo install -m 0644 -o root -g root "$REPO_DIR/web/index.html" /srv/radio-scanner/web/index.html
+sudo install -m 0644 -o root -g root "$REPO_DIR/web/settings.html" /srv/radio-scanner/web/settings.html
+
+echo "==> [9/10] Konfigurace nginx a bootstrap SAN TLS certifikátu..."
+NGINX_CHANGED=0
+install_if_changed 0644 "$REPO_DIR/config/nginx-radio-scanner.conf.template" /etc/nginx/sites-available/radio-scanner.conf || NGINX_CHANGED=1
+
+if [ ! -f /etc/radio-scanner/tls/fullchain.pem ] || [ ! -f /etc/radio-scanner/tls/privkey.pem ]; then
+  HOST_SHORT="$(hostname -s)"
+  HOST_FQDN="$(hostname -f 2>/dev/null || hostname)"
+  HOST_IP="$(hostname -I | awk '{print $1}')"
+
+  SAN_PARTS=("DNS:${HOST_SHORT}")
+  SERVER_NAMES=("${HOST_SHORT}")
+
+  if [ -n "$HOST_FQDN" ] && [ "$HOST_FQDN" != "$HOST_SHORT" ]; then
+    SAN_PARTS+=("DNS:${HOST_FQDN}")
+    SERVER_NAMES+=("${HOST_FQDN}")
+  fi
+  if [ -n "$HOST_IP" ]; then
+    SAN_PARTS+=("IP:${HOST_IP}")
+    SERVER_NAMES+=("${HOST_IP}")
+  fi
+
+  SAN_STR="$(IFS=,; echo "${SAN_PARTS[*]}")"
+
+  sudo openssl req -x509 -newkey rsa:4096 -sha256 -days 825 -nodes \
+    -keyout /etc/radio-scanner/tls/privkey.pem \
+    -out /etc/radio-scanner/tls/fullchain.pem \
+    -subj "/CN=${SERVER_NAMES[0]}" \
+    -addext "subjectAltName=${SAN_STR}"
+  sudo chmod 600 /etc/radio-scanner/tls/privkey.pem
+  sudo chmod 644 /etc/radio-scanner/tls/fullchain.pem
+
+  if [ ! -f /etc/nginx/snippets/radio-san.conf ]; then
+    cat <<EOF | sudo tee /etc/nginx/snippets/radio-san.conf >/dev/null
+server_name ${SERVER_NAMES[*]};
+ssl_certificate /etc/radio-scanner/tls/fullchain.pem;
+ssl_certificate_key /etc/radio-scanner/tls/privkey.pem;
+EOF
+    NGINX_CHANGED=1
+  fi
+fi
+
+if [ ! -L /etc/nginx/sites-enabled/radio-scanner.conf ]; then
+  sudo ln -sf /etc/nginx/sites-available/radio-scanner.conf /etc/nginx/sites-enabled/radio-scanner.conf
+  NGINX_CHANGED=1
+fi
+if [ -e /etc/nginx/sites-enabled/default ] || [ -L /etc/nginx/sites-enabled/default ]; then
+  sudo rm -f /etc/nginx/sites-enabled/default
+  NGINX_CHANGED=1
+fi
+
+sudo nginx -t
+if [ "$NGINX_CHANGED" -eq 1 ] || ! sudo systemctl is-active --quiet nginx; then
+  sudo systemctl reload nginx || sudo systemctl start nginx
+fi
+
+echo "==> [10/10] Aktivace systemd služeb a timerů..."
+if [ "$SYSTEMD_CHANGED" -eq 1 ]; then
+  sudo systemctl daemon-reload
+fi
+sudo systemctl enable --now radio-scanner.service
 sudo systemctl enable --now radio-cleanup.timer
-sudo sshd -t && sudo systemctl reload ssh
+if [ -f /etc/systemd/system/radio-api.service ]; then
+  sudo systemctl enable --now radio-api.service
+  if [ "$API_CHANGED" -eq 1 ]; then
+    sudo systemctl restart radio-api.service
+  fi
+fi
 
-echo "Hotovo. Pro jistotu udělej reboot: sudo reboot"
+echo "Hotovo. Při prvním nasazení nebo změně blacklistu/udev udělej reboot: sudo reboot"

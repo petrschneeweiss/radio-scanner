@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>Radio Scanner</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
+    .empty { color: #666; padding: 2rem 0; }
+    .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Nahrávky</h1>
+    <a href="/settings.html">Settings</a>
+  </header>
+  <main id="content">Načítám…</main>
+
+  <script>
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    async function loadRecordings() {
+      const el = document.getElementById('content');
+      try {
+        const res = await fetch('/api/recordings', { cache: 'no-store' });
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(`API vrátilo HTTP ${res.status}${text ? `: ${text}` : ''}`);
+        }
+        const data = await res.json();
+        const files = Array.isArray(data.files) ? data.files : [];
+        if (files.length === 0) {
+          el.innerHTML = '<p class="empty">Žádné nahrávky.</p>';
+          return;
+        }
+        const rows = files.map(f => {
+          const safeName = escapeHtml(f.name);
+          const encoded = encodeURIComponent(f.name);
+          const kb = (Number(f.size || 0) / 1024).toFixed(1);
+          return `
+            <tr>
+              <td><a href="/recordings/${encoded}" download>${safeName}</a></td>
+              <td><audio controls preload="none" src="/recordings/${encoded}"></audio></td>
+              <td>${kb} KB</td>
+            </tr>
+          `;
+        }).join('');
+        el.innerHTML = `<table><thead><tr><th>Soubor</th><th>Přehrávač</th><th>Velikost</th></tr></thead><tbody>${rows}</tbody></table>`;
+      } catch (err) {
+        const msg = err && err.message ? err.message : 'Neznámá chyba při načítání nahrávek.';
+        el.innerHTML = `<div class="error">Nepodařilo se načíst seznam nahrávek: ${escapeHtml(msg)}</div>`;
+      }
+    }
+    loadRecordings();
+  </script>
+</body>
+</html>

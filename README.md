@@ -11,6 +11,7 @@ Samostatná „turnkey“ instalace VHF leteckého scanneru na **Raspberry Pi OS
 1. Nainstaluj `git` (na čerstvém RPi OS Lite nebývá předinstalovaný):
    ```bash
    sudo apt-get update && sudo apt-get install -y git
+   git clone https://github.com/petrschneeweiss/radio-scanner.git
 
    bash -n install.sh && sudo bash ./install.sh
 
@@ -24,16 +25,56 @@ sudo reboot
 ## Struktura repozitáře
 ```text
 radio-scanner/
+├── install.sh
 ├── config/
 │   ├── rtl_airband.conf.template
-│   └── scanner.env
-├── ssh/
-│   └── 90-scanner-sftp.conf
+│   ├── nginx-radio-scanner.conf.template
+│   └── sudoers-radio-scanner.template
+├── scripts/
+│   ├── radio-apply-config
+│   └── radio-tls-cert
 ├── systemd/
-│   ├── radio-cleanup.service
-│   ├── radio-cleanup.timer
-│   └── radio-scanner.service
-├── udev/
-│   └── 20-rtlsdr.rules
-├── install.sh
-└── README.md
+│   ├── radio-scanner.service
+│   ├── radio-tuning.service
+│   └── radio-api.service
+├── backend/
+│   ├── app.py
+│   └── requirements.txt
+└── web/
+    ├── index.html
+    └── settings.html
+
+
+Placing on RPi
+/etc/radio-scanner/
+├── rtl_airband.conf
+└── tls/
+    ├── fullchain.pem
+    └── privkey.pem
+
+/etc/nginx/
+├── snippets/
+│   └── radio-san.conf
+└── sites-available/
+    └── radio-scanner.conf
+
+/usr/local/bin/
+├── radio-apply-config
+└── radio-tls-cert
+
+/opt/radio-scanner/
+├── venv/
+└── backend/
+    └── app.py
+
+/srv/radio-scanner/
+├── web/
+│   ├── index.html
+│   └── settings.html
+└── recordings/
+
+/run/radio-scanner/
+└── tuning.conf
+
+/var/www/acme/
+

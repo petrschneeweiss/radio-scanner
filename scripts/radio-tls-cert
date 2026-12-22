@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TLS_DIR="/etc/radio-scanner/tls"
+NGINX_SAN_CONF="/etc/nginx/snippets/radio-san.conf"
+DAYS="${TLS_DAYS:-825}"
+
+if [ "$#" -lt 1 ]; then
+  echo "Usage: $0 DNS:host IP:192.168.37.221 ..." >&2
+  exit 1
+fi
+
+SAN_LIST=()
+SERVER_NAMES=()
+
+for entry in "$@"; do
+  case "$entry" in
+    DNS:*)
+      val="${entry#DNS:}"
+      [[ "$val" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Invalid DNS: $val" >&2; exit 1; }
+      SAN_LIST+=("DNS:${val}")
+      SERVER_NAMES+=("$val")
+      ;;
+    IP:*)
+      val="${entry#IP:}"
+      [[ "$val" =~ ^[0-9a-fA-F:.]+$ ]] || { echo "Invalid IP: $val" >&2; exit 1; }
+      SAN_LIST+=("IP:${val}")
+      SERVER_NAMES+=("$val")
+      ;;
+    *)
+      echo "Unsupported SAN entry: $entry" >&2
+      exit 1
+      ;;
+  esac
+done
+
+SAN_JOINED="$(IFS=,; echo "${SAN_LIST[*]}")"
+PRIMARY_CN="${SERVER_NAMES[0]}"
+
+mkdir -p "$TLS_DIR" "$(dirname "$NGINX_SAN_CONF")"
+TMP_KEY="$(mktemp "${TLS_DIR}/.privkey.XXXXXX.pem")"
+TMP_CRT="$(mktemp "${TLS_DIR}/.fullchain.XXXXXX.pem")"
+TMP_CONF="$(mktemp "${NGINX_SAN_CONF}.XXXXXX")"
+trap 'rm -f "$TMP_KEY" "$TMP_CRT" "$TMP_CONF"' EXIT
+
+openssl req -x509 -newkey rsa:4096 -sha256 -days "$DAYS" -nodes \
+  -keyout "$TMP_KEY" \
+  -out "$TMP_CRT" \
+  -subj "/CN=${PRIMARY_CN}" \
+  -addext "subjectAltName=${SAN_JOINED}"
+
+chown root:root "$TMP_KEY" "$TMP_CRT"
+chmod 0600 "$TMP_KEY"
+chmod 0644 "$TMP_CRT"
+mv -f "$TMP_KEY" "${TLS_DIR}/privkey.pem"
+mv -f "$TMP_CRT" "${TLS_DIR}/fullchain.pem"
+
+cat > "$TMP_CONF" <<EOF
+server_name ${SERVER_NAMES[*]};
+ssl_certificate ${TLS_DIR}/fullchain.pem;
+ssl_certificate_key ${TLS_DIR}/privkey.pem;
+EOF
+chown root:root "$TMP_CONF"
+chmod 0644 "$TMP_CONF"
+mv -f "$TMP_CONF" "$NGINX_SAN_CONF"
+
+nginx -t
+systemctl reload nginx

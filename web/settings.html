@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>Settings – Radio Scanner</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    fieldset { margin-bottom: 1.5rem; padding: 1rem; }
+    label { display: block; margin-top: 0.75rem; }
+    input, textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+    .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+    #status { margin-top: 1rem; white-space: pre-wrap; font-family: monospace; padding: 0.75rem; border-radius: 4px; display: none; }
+    #status.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    #status.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Settings</h1>
+    <a href="/">Zpět na nahrávky</a>
+  </header>
+
+  <form id="cfg-form">
+    <fieldset>
+      <legend>RTL-SDR</legend>
+      <label>Frekvence (MHz) <input name="freq_mhz" type="number" step="0.001" value="119.605" required></label>
+      <label>Gain <input name="gain" type="number" step="0.1" value="32.8" required></label>
+      <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="0.5" max="0" value="-55.0" required></label>
+      <label>MP3 bitrate (kbps) <input name="mp3_bitrate" type="number" step="16" value="128" required></label>
+      <label>Filename template <input name="filename_template" type="text" value="%y%m%d_%H%M%S.mp3" required></label>
+      <div class="row">
+        <button type="submit">Uložit a spustit nahrávání</button>
+        <button type="button" id="tuning-start">Poslech při ladění (bez zápisu)</button>
+        <button type="button" id="tuning-stop">Ukončit poslech</button>
+      </div>
+    </fieldset>
+  </form>
+
+  <fieldset>
+    <legend>TLS SAN certifikát</legend>
+    <label>SAN položky (jedna na řádek, např. DNS:scanner.local nebo IP:192.168.37.221)
+      <textarea id="sans" rows="4"></textarea>
+    </label>
+    <div class="row">
+      <button type="button" id="regen-cert">Přegenerovat certifikát</button>
+    </div>
+  </fieldset>
+
+  <div id="status"></div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const form = document.getElementById('cfg-form');
+
+    function setStatus(kind, text) {
+      statusEl.className = kind;
+      statusEl.textContent = text;
+    }
+
+    async function callApi(url, options = {}) {
+      const res = await fetch(url, { cache: 'no-store', ...options });
+      const raw = await res.text();
+      let parsed = null;
+      try { parsed = raw ? JSON.parse(raw) : null; } catch (_) {}
+      if (!res.ok) {
+        const detail = parsed && parsed.detail ? JSON.stringify(parsed.detail) : raw;
+        throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+      }
+      return parsed ?? raw;
+    }
+
+    function getCfg() {
+      const fd = new FormData(form);
+      const cfg = {
+        freq_mhz: parseFloat(fd.get('freq_mhz')),
+        gain: parseFloat(fd.get('gain')),
+        squelch_threshold: parseFloat(fd.get('squelch_threshold')),
+        mp3_bitrate: parseInt(fd.get('mp3_bitrate'), 10),
+        filename_template: String(fd.get('filename_template') || '').trim()
+      };
+      if (Number.isNaN(cfg.freq_mhz) || cfg.squelch_threshold > 0) {
+        throw new Error('Zkontroluj hodnoty formuláře (squelch musí být <= 0).');
+      }
+      return cfg;
+    }
+
+    async function withBusy(btn, fn) {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      buttons.forEach(b => b.disabled = true);
+      if (btn) btn.dataset.origText = btn.textContent;
+      try {
+        await fn();
+      } catch (err) {
+        setStatus('err', err && err.message ? err.message : 'Neočekávaná chyba.');
+      } finally {
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+
+    async function initTlsDefaults() {
+      try {
+        const info = await callApi('/api/tls/info');
+        document.getElementById('sans').value = (info.sans || []).join('\n');
+      } catch (err) {
+        setStatus('err', `Nelze načíst TLS info: ${err.message}`);
+      }
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      withBusy(e.submitter, async () => {
+        const out = await callApi('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(getCfg())
+        });
+        setStatus('ok', JSON.stringify(out, null, 2));
+      });
+    });
+
+    document.getElementById('tuning-start').addEventListener('click', (e) => {
+      withBusy(e.currentTarget, async () => {
+        const out = await callApi('/api/tuning/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(getCfg())
+        });
+        setStatus('ok', JSON.stringify(out, null, 2));
+      });
+    });
+
+    document.getElementById('tuning-stop').addEventListener('click', (e) => {
+      withBusy(e.currentTarget, async () => {
+        const out = await callApi('/api/tuning/stop', { method: 'POST' });
+        setStatus('ok', JSON.stringify(out, null, 2));
+      });
+    });
+
+    document.getElementById('regen-cert').addEventListener('click', (e) => {
+      withBusy(e.currentTarget, async () => {
+        const sans = document.getElementById('sans').value
+          .split('\n').map(s => s.trim()).filter(Boolean);
+        if (sans.length === 0) throw new Error('Zadej alespoň jednu SAN položku.');
+        const out = await callApi('/api/tls/regenerate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sans })
+        });
+        setStatus('ok', JSON.stringify(out, null, 2));
+      });
+    });
+
+    initTlsDefaults();
+  </script>
+</body>
+</html>

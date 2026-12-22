@@ -1,0 +1,21 @@
+[Unit]
+Description=Radio Scanner Web API
+After=network.target
+
+[Service]
+Type=simple
+User=radio-web
+Group=radio-web
+WorkingDirectory=/opt/radio-scanner/backend
+ExecStart=/opt/radio-scanner/venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/run/radio-scanner
+ReadOnlyPaths=/etc/radio-scanner/tls /srv/radio-scanner/recordings
+
+[Install]
+WantedBy=multi-user.target
