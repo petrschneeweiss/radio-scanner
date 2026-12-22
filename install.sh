@@ -116,6 +116,10 @@ if [ ! -f /etc/radio-scanner/icecast.xml ]; then
   sed -e "s/__SOURCE_PASSWORD__/${SOURCE_PASS}/g" -e "s/__ADMIN_PASSWORD__/${ADMIN_PASS}/g" \
     "$REPO_DIR/config/icecast.xml.template" \
     | sudo sh -c 'umask 027 && cat > /etc/radio-scanner/icecast.xml'
+
+  if ! getent group icecast2 >/dev/null 2>&1; then
+    sudo groupadd icecast2
+  fi  
   sudo chown root:icecast2 /etc/radio-scanner/icecast.xml
 fi
 
