@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
+TUNING_TMP_DIR = Path("/tmp/radio-scanner-tuning")
 CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 CERT_PATH = Path("/etc/radio-scanner/tls/fullchain.pem")
 HELPER_APPLY = "/usr/local/bin/radio-apply-config"
@@ -32,7 +33,6 @@ def render_conf(cfg: ScannerConfig, record: bool) -> str:
     centerfreq = int(round(cfg.freq_mhz * 1_000_000))
     gain_str = f"{cfg.gain:.1f}".replace(",", ".")
     squelch_int = int(round(cfg.squelch_threshold))
-    outputs = ""
     if record:
         outputs = f"""
         outputs:
@@ -41,6 +41,17 @@ def render_conf(cfg: ScannerConfig, record: bool) -> str:
             type = "file";
             directory = "{RECORDINGS_DIR}";
             filename_template = "{cfg.filename_template}";
+            bitrate = {cfg.mp3_bitrate};
+          }}
+        );"""
+    else:
+        outputs = f"""
+        outputs:
+        (
+          {{
+            type = "file";
+            directory = "{TUNING_TMP_DIR}";
+            filename_template = "tuning.mp3";
             bitrate = {cfg.mp3_bitrate};
           }}
         );"""

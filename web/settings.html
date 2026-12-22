@@ -10,7 +10,7 @@
     label { display: block; margin-top: 0.75rem; }
     input, textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
     .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
-    #status { margin-top: 1rem; white-space: pre-wrap; font-family: monospace; padding: 0.75rem; border-radius: 4px; display: none; }
+    #status { margin-top: 1rem; white-space: pre-wrap; font-family: monospace; padding: 0.75rem; border-radius: 4px; display: none; user-select: text; -webkit-user-select: text; }
     #status.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
     #status.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
   </style>
@@ -26,7 +26,7 @@
       <legend>RTL-SDR</legend>
       <label>Frekvence (MHz) <input name="freq_mhz" type="number" step="0.001" value="119.605" required></label>
       <label>Gain <input name="gain" type="number" step="0.1" value="32.8" required></label>
-      <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="0.5" max="0" value="-55.0" required></label>
+      <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="1" max="0" value="-30" required></label>
       <label>MP3 bitrate (kbps) <input name="mp3_bitrate" type="number" step="16" value="128" required></label>
       <label>Filename template <input name="filename_template" type="text" value="%y%m%d_%H%M%S.mp3" required></label>
       <div class="row">
@@ -70,19 +70,39 @@
       return parsed ?? raw;
     }
 
+    function parseNum(fd, name, asInt = false) {
+      const raw = String(fd.get(name) ?? '').trim().replace(',', '.');
+      return asInt ? parseInt(raw, 10) : parseFloat(raw);
+    }
+
     function getCfg() {
       const fd = new FormData(form);
       const cfg = {
-        freq_mhz: parseFloat(fd.get('freq_mhz')),
-        gain: parseFloat(fd.get('gain')),
-        squelch_threshold: parseFloat(fd.get('squelch_threshold')),
-        mp3_bitrate: parseInt(fd.get('mp3_bitrate'), 10),
+        freq_mhz: parseNum(fd, 'freq_mhz', false),
+        gain: parseNum(fd, 'gain', false),
+        squelch_threshold: parseNum(fd, 'squelch_threshold', true),
+        mp3_bitrate: parseNum(fd, 'mp3_bitrate', true),
         filename_template: String(fd.get('filename_template') || '').trim()
       };
-      if (Number.isNaN(cfg.freq_mhz) || cfg.squelch_threshold > 0) {
+      if (Number.isNaN(cfg.freq_mhz) || Number.isNaN(cfg.squelch_threshold) || cfg.squelch_threshold > 0) {
         throw new Error('Zkontroluj hodnoty formuláře (squelch musí být <= 0).');
       }
       return cfg;
+    }
+
+    async function loadConfig() {
+      try {
+        const cfg = await callApi('/api/config');
+        if (!cfg || typeof cfg !== 'object') return;
+        for (const [key, val] of Object.entries(cfg)) {
+          const el = form.elements.namedItem(key);
+          if (el && val !== undefined && val !== null) {
+            el.value = String(val);
+          }
+        }
+      } catch (err) {
+        setStatus('err', `Nelze načíst konfiguraci: ${err.message}`);
+      }
     }
 
     async function withBusy(btn, fn) {
@@ -152,6 +172,7 @@
     });
 
     initTlsDefaults();
+    loadConfig();
   </script>
 </body>
 </html>
