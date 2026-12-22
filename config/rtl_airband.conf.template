@@ -3,6 +3,7 @@ devices:
   {
     type = "rtlsdr";
     index = 0;
+    centerfreq = 119605000;
     gain = 32.8;
     correction = 0;
 

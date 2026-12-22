@@ -55,12 +55,17 @@ sudo cp "$REPO_DIR/systemd/radio-scanner.service" /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now radio-scanner.service
 
-echo "==> [7/8] Nastavení oprávnění pro SFTP chroot a skupinu sftp-radio..."
+echo "==> [7/8] Nastavení oprávnění pro SFTP chroot, skupinu sftp-radio a ACL pro pi..."
+sudo apt-get install -y acl
 sudo groupadd -f sftp-radio
 sudo chown root:root /srv/radio-scanner
 sudo chmod 755 /srv/radio-scanner
 sudo chown radio:sftp-radio /srv/radio-scanner/recordings
 sudo chmod 2770 /srv/radio-scanner/recordings
+if id -u pi >/dev/null 2>&1; then
+  sudo setfacl -m u:pi:rwx -d -m u:pi:rwx /srv/radio-scanner/recordings
+fi
+
 
 echo "==> [8/8] Nasazení scanner.env, cleanup timeru a SSH drop-inu..."
 if [ ! -f /etc/radio-scanner/scanner.env ]; then
