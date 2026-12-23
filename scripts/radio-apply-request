@@ -30,7 +30,7 @@ CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 ICECAST_PASS_FILE = Path("/etc/radio-scanner/icecast-source.pass")
 ICECAST_PORT = 8001
 # Icecast vyžaduje mountpoint začínající lomítkem (libshout ho posílá jako SOURCE /mount).
-TUNING_MOUNT = "/tuning.mp3"
+TUNING_MOUNT = "tuning.mp3"
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
 TLS_HELPER = "/usr/local/bin/radio-tls-cert"
 
@@ -166,7 +166,7 @@ def journal_tail(unit: str, lines: int = 8) -> str:
 
 def wait_for_stream(timeout: int = 20) -> None:
     """Počká, až rtl_airband připojí zdroj na mountpoint v Icecastu."""
-    url = f"http://127.0.0.1:{ICECAST_PORT}{TUNING_MOUNT}"
+    url = f"http://127.0.0.1:{ICECAST_PORT}/{TUNING_MOUNT}"
     deadline = time.time() + timeout
     while time.time() < deadline:
         active = subprocess.run(["systemctl", "is-active", "--quiet", "radio-tuning.service"])
