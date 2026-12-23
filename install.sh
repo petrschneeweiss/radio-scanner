@@ -263,6 +263,10 @@ fi
 sudo systemctl enable --now radio-icecast.service
 sudo systemctl enable --now radio-scanner.service
 sudo systemctl enable --now radio-cleanup.timer
+
+# radio-tuning se spouští jen z UI, nikdy automaticky při bootu
+sudo systemctl disable radio-tuning.service 2>/dev/null || true
+
 if [ -f /etc/systemd/system/radio-api.service ]; then
   sudo systemctl enable --now radio-api.service
   if [ "$API_CHANGED" -eq 1 ] || [ "$API_UNIT_CHANGED" -eq 1 ]; then
