@@ -18,6 +18,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 RUN_DIR = Path("/run/radio-scanner")
@@ -27,7 +29,8 @@ TUNING_CONF = RUN_DIR / "tuning.conf"
 CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 ICECAST_PASS_FILE = Path("/etc/radio-scanner/icecast-source.pass")
 ICECAST_PORT = 8001
-TUNING_MOUNT = "tuning.mp3"
+# Icecast vyžaduje mountpoint začínající lomítkem (libshout ho posílá jako SOURCE /mount).
+TUNING_MOUNT = "/tuning.mp3"
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
 TLS_HELPER = "/usr/local/bin/radio-tls-cert"
 
@@ -153,6 +156,36 @@ def do_record(req: dict) -> str:
     return f"Konfigurace uložena, centerfreq {int(round(cfg['freq_mhz'] * 1_000_000))} Hz, služba restartována."
 
 
+def journal_tail(unit: str, lines: int = 8) -> str:
+    proc = subprocess.run(
+        ["journalctl", "-u", unit, "-n", str(lines), "--no-pager", "-o", "cat"],
+        capture_output=True, text=True,
+    )
+    return proc.stdout.strip() or "(žádný výstup v journalu)"
+
+
+def wait_for_stream(timeout: int = 20) -> None:
+    """Počká, až rtl_airband připojí zdroj na mountpoint v Icecastu."""
+    url = f"http://127.0.0.1:{ICECAST_PORT}{TUNING_MOUNT}"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        active = subprocess.run(["systemctl", "is-active", "--quiet", "radio-tuning.service"])
+        if active.returncode != 0:
+            raise RequestError("Služba radio-tuning spadla. Výstup journalu:\n" + journal_tail("radio-tuning.service"))
+        try:
+            # Status 200 znamená, že zdroj je připojený; tělo streamu nečteme.
+            with urllib.request.urlopen(url, timeout=3) as resp:
+                if resp.status == 200:
+                    return
+        except urllib.error.URLError:
+            pass  # 404 = zdroj zatím není; čekáme dál
+        time.sleep(1)
+    raise RequestError(
+        "rtl_airband se nepřipojil k Icecastu na " + TUNING_MOUNT + ". Výstup journalu:\n"
+        + journal_tail("radio-tuning.service")
+    )
+
+
 def do_tuning_start(req: dict) -> str:
     cfg = validate_config(req)
     password = icecast_password()
@@ -161,7 +194,8 @@ def do_tuning_start(req: dict) -> str:
     systemctl("restart", "radio-icecast.service")
     systemctl("stop", "radio-scanner.service", check=False)
     systemctl("restart", "radio-tuning.service")
-    return "Poslech spuštěn, stream je dostupný na /listen/" + TUNING_MOUNT + "."
+    wait_for_stream()
+    return "Poslech běží, stream " + TUNING_MOUNT + " je připojený."
 
 
 def do_tuning_stop(_req: dict) -> str:

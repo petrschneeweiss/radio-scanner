@@ -20,12 +20,19 @@ install_if_changed() {
 }
 
 echo "==> [1/10] Aktualizace systému a instalace závislostí..."
-export DEBIAN_FRONTEND=noninteractive
-sudo apt-get update -qq
-sudo apt-get install -y -qq \
+# sudo má výchozí env_reset a zahodí DEBIAN_FRONTEND, proto ji předáváme přes `env`.
+# Bez toho apt spustí debconf dialog (wizard) pro icecast2 a instalace se zasekne.
+APT_ENV=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a)
+APT_OPTS=(-y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+
+# Předvyplnění debconfu: icecast2 nemá nastavení v dialogu, konfiguraci dělá radio-icecast.service.
+echo "icecast2 icecast2/icecast-setup boolean false" | sudo debconf-set-selections
+
+sudo "${APT_ENV[@]}" apt-get update -qq
+sudo "${APT_ENV[@]}" apt-get install "${APT_OPTS[@]}" \
   acl git build-essential cmake pkg-config \
   libmp3lame-dev libshout3-dev libconfig++-dev libfftw3-dev \
-  librtlsdr-dev rtl-sdr nginx openssl icecast2 \
+  librtlsdr-dev rtl-sdr nginx openssl icecast2 curl \
   python3 python3-venv python3-pip
 
 # Debian icecast2 se po instalaci sám spustí na 0.0.0.0:8000, což koliduje s API.
@@ -68,7 +75,13 @@ sudo mkdir -p \
   /opt/radio-scanner/backend
 
 echo "==> [5/10] Kompilace RTLSDR-Airband (včetně -DSOAPYSDR=OFF)..."
-if [ ! -x /usr/local/bin/rtl_airband ]; then
+# Ladicí poslech vyžaduje výstup icecast, který vzniká jen s libshout (linkovaným do binárky).
+rtl_airband_has_shout() {
+  [ -x /usr/local/bin/rtl_airband ] && ldd /usr/local/bin/rtl_airband 2>/dev/null | grep -q libshout
+}
+if rtl_airband_has_shout; then
+  echo "    Binárka /usr/local/bin/rtl_airband s podporou icecast už existuje, kompilace se přeskakuje."
+else
   (
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "${TMP_DIR:-}"' EXIT
@@ -78,8 +91,11 @@ if [ ! -x /usr/local/bin/rtl_airband ]; then
     cmake --build "$TMP_DIR/RTLSDR-Airband/build" -j"$(nproc)"
     sudo cmake --install "$TMP_DIR/RTLSDR-Airband/build"
   )
-else
-  echo "    Binárka /usr/local/bin/rtl_airband už existuje, kompilace se přeskakuje."
+  if ! rtl_airband_has_shout; then
+    echo "CHYBA: rtl_airband je přeložený bez podpory libshout (icecast), poslech nebude fungovat." >&2
+    echo "       Zkontroluj, že je nainstalovaný libshout3-dev a výstup cmake." >&2
+    exit 1
+  fi
 fi
 
 echo "==> [6/10] Nastavení oprávnění pro SFTP chroot, skupinu sftp-radio a ACL..."
@@ -116,10 +132,6 @@ if [ ! -f /etc/radio-scanner/icecast.xml ]; then
   sed -e "s/__SOURCE_PASSWORD__/${SOURCE_PASS}/g" -e "s/__ADMIN_PASSWORD__/${ADMIN_PASS}/g" \
     "$REPO_DIR/config/icecast.xml.template" \
     | sudo sh -c 'umask 027 && cat > /etc/radio-scanner/icecast.xml'
-
-  if ! getent group icecast2 >/dev/null 2>&1; then
-    sudo groupadd icecast2
-  fi  
   sudo chown root:icecast2 /etc/radio-scanner/icecast.xml
 fi
 
