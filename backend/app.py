@@ -40,7 +40,7 @@ class ScannerConfig(BaseModel):
     gain: float = Field(..., ge=0.0, le=50.0)
     squelch_threshold: float = Field(..., ge=-200.0, le=0.0)
     mp3_bitrate: int = Field(128, ge=32, le=320)
-    filename_template: str = Field("%y%m%d_%H%M%S.mp3", pattern=r"^[A-Za-z0-9_%.-]+\.mp3$")
+    filename_template: str = Field("LKVY", pattern=r"^[A-Za-z0-9_.-]+$")
 
 
 class SanRequest(BaseModel):
@@ -63,8 +63,8 @@ def parse_conf(path: Path) -> dict:
         "freq_mhz": 119.605,
         "gain": 32.8,
         "squelch_threshold": -30,
-        "mp3_bitrate": 128,
-        "filename_template": "%y%m%d_%H%M%S.mp3",
+        "mp3_bitrate": 96,
+        "filename_template": "LKVY",
     }
     if not path.exists():
         return data

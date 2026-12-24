@@ -111,6 +111,9 @@ fi
 if id -u www-data >/dev/null 2>&1; then
   sudo setfacl -m u:www-data:rx -d -m u:www-data:r /srv/radio-scanner/recordings
 fi
+if id -u radio-web >/dev/null 2>&1; then
+  sudo setfacl -m u:radio-web:rx -d -m u:radio-web:rx /srv/radio-scanner/recordings
+fi
 
 echo "==> [7/10] Nasazení konfigurace scanneru, cleanup timeru a SSH drop-inu..."
 if [ ! -f /etc/radio-scanner/rtl_airband.conf ]; then

@@ -6,6 +6,7 @@ devices:
     centerfreq = 119605000;
     gain = 32.8;
     correction = 0;
+    filename_template = "LKVY";
 
     channels:
     (

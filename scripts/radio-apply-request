@@ -34,7 +34,7 @@ TUNING_MOUNT = "tuning.mp3"
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
 TLS_HELPER = "/usr/local/bin/radio-tls-cert"
 
-FILENAME_RE = re.compile(r"[A-Za-z0-9_%.-]+\.mp3")
+FILENAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 SAN_RE = re.compile(r"(DNS:[A-Za-z0-9.-]+|IP:[0-9a-fA-F:.]+)")
 PASSWORD_RE = re.compile(r"[0-9a-f]{32,}")
