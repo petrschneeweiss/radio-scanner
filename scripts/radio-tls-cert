@@ -6,7 +6,7 @@ NGINX_SAN_CONF="/etc/nginx/snippets/radio-san.conf"
 DAYS="${TLS_DAYS:-825}"
 
 if [ "$#" -lt 1 ]; then
-  echo "Usage: $0 DNS:host IP:192.168.37.221 ..." >&2
+  echo "Usage: $0 DNS:host IP:192.168.1.10 ..." >&2
   exit 1
 fi
 

@@ -28,7 +28,7 @@
       <label>Gain <input name="gain" type="number" step="0.1" value="32.8" required></label>
       <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="1" max="0" value="-30" required></label>
       <label>MP3 bitrate (kbps) <input name="mp3_bitrate" type="number" step="16" value="128" required></label>
-      <label>Filename template <input name="filename_template" type="text" value="%y%m%d_%H%M%S.mp3" required></label>
+      <label>File name prefix (mandatory) <input name="filename_template" type="text" value="LKVY" pattern="[A-Za-z0-9_-]+" required></label>
       <div class="row">
         <button type="submit">Uložit a spustit nahrávání</button>
         <button type="button" id="tuning-start">Poslech při ladění (bez zápisu)</button>

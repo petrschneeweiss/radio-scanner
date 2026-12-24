@@ -3,22 +3,21 @@ devices:
   {
     type = "rtlsdr";
     index = 0;
-    centerfreq = 119605000;
+    centerfreq = 131105000;
     gain = 32.8;
     correction = 0;
-    filename_template = "LKVY";
-
     channels:
     (
       {
-        freq = 119.605;
+        freq = 131.105;
         squelch_threshold = -35;
         outputs:
         (
           {
             type = "file";
             directory = "/srv/radio-scanner/recordings";
-            filename_template = "%y%m%d_%H%M%S.mp3";
+            filename_template = "LKVY";
+            bitrate = 96;
           }
         );
       }
