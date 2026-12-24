@@ -1,4 +1,4 @@
-devices:
+
 (
   {
     type = "rtlsdr";
@@ -17,6 +17,7 @@ devices:
             type = "file";
             directory = "/srv/radio-scanner/recordings";
             filename_template = "LKVY";
+            split_on_transmission = true;
             bitrate = 96;
           }
         );
@@ -24,3 +25,4 @@ devices:
     );
   }
 );
+
