@@ -67,10 +67,8 @@
           return `
             <div class="recording">
               <audio controls preload="none" src="/recordings/${encoded}"></audio>
-              <div class="info">
-                <a href="/recordings/${encoded}" download>${safeName}</a>
-                <time>${dateStr} ${timeStr}</time>
-              </div>
+              <time>${dateStr} ${timeStr}</time>
+              <a href="/recordings/${encoded}" download>${safeName}</a>
             </div>
           `;
         }).join('');
