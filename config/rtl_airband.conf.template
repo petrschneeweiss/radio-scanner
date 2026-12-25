@@ -1,4 +1,4 @@
-
+devices:
 (
   {
     type = "rtlsdr";
