@@ -7,6 +7,7 @@
     body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
     fieldset { margin-bottom: 1.5rem; padding: 1rem; }
+    legend { font-weight: bold; }
     label { display: block; margin-top: 0.75rem; }
     input, textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
     .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
@@ -194,7 +195,11 @@
         const sans = document.getElementById('sans').value
           .split('\n').map(s => s.trim()).filter(Boolean);
         if (sans.length === 0) throw new Error('Zadej alespoň jednu SAN položku.');
-        await submitAndWait('/api/tls/regenerate', { sans });
+        const state = await submitAndWait('/api/tls/regenerate', { sans });
+        if (state === 'ok') {
+          setStatus('ok', 'Certifikát přegenerován. Stránka se reloadne za 2 sekundy…');
+          setTimeout(() => location.reload(), 2000);
+        }
       });
     });
 
