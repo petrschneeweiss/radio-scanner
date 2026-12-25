@@ -8,7 +8,7 @@
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
     fieldset { margin-bottom: 1.5rem; padding: 1rem; }
     legend { font-weight: bold; }
-    .recording { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
+    .recording { display: flex; align-items: center; gap: 0.75updaterem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
     .recording:last-child { border-bottom: none; }
     .recording audio { height: 32px; flex-shrink: 0; }
     .recording time { font-size: 0.8rem; color: #666; white-space: nowrap; flex-shrink: 0; }
@@ -59,13 +59,26 @@
         const rows = files.map(f => {
           const safeName = escapeHtml(f.name);
           const encoded = encodeURIComponent(f.name);
-          const dt = new Date(f.mtime * 1000);
-          const dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
-          const timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+          // Extract timestamp from filename: PREFIX_YYYYMMDD_HHMMSS.mp3
+          const tsMatch = f.name.match(/_(\d{8})_(\d{6})/);
+          let dateStr = '';
+          let timeStr = '';
+          if (tsMatch) {
+            const y = tsMatch[1].slice(0, 4);
+            const m = tsMatch[1].slice(4, 6);
+            const d = tsMatch[1].slice(6, 8);
+            const hh = tsMatch[2].slice(0, 2);
+            const mm = tsMatch[2].slice(2, 4);
+            const dt = new Date(Date.UTC(+y, +m - 1, +d, +hh, +mm));
+            dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+            timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+          }
+          const timeHtml = dateStr ? `<time>${dateStr} ${timeStr}</time>` : '';
           return `
             <div class="recording">
               <audio controls preload="none" src="/recordings/${encoded}"></audio>
-              <time>${dateStr} ${timeStr}</time>
+
+              ${timeHtml}
               <a href="/recordings/${encoded}" download>${safeName}</a>
             </div>
           `;
