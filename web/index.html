@@ -12,7 +12,6 @@
     .recording:last-child { border-bottom: none; }
     .recording audio { height: 32px; flex-shrink: 0; }
     .recording time { font-size: 0.8rem; color: #666; white-space: nowrap; flex-shrink: 0; }
-    .recording a { flex: 1; text-decoration: none; color: #1a1a1a; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 1rem; }
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
   </style>
@@ -71,13 +70,13 @@
             const mm = tsMatch[2].slice(2, 4);
             const dt = new Date(Date.UTC(+y, +m - 1, +d, +hh, +mm));
             dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
-            timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+
+            timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' });
           }
           const timeHtml = dateStr ? `<time>${dateStr} ${timeStr}</time>` : '';
           return `
             <div class="recording">
               <audio controls preload="none" src="/recordings/${encoded}"></audio>
-
               ${timeHtml}
               <a href="/recordings/${encoded}" download>${safeName}</a>
             </div>
