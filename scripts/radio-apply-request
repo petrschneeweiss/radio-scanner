@@ -94,6 +94,12 @@ def validate_config(req: dict) -> dict:
         raise RequestError("Bitrate mimo rozsah 32–320")
     if not FILENAME_RE.fullmatch(cfg["filename_template"]):
         raise RequestError("Neplatný filename_template")
+    cfg["split_min_file_time"] = float(req.get("split_min_file_time", 1.0))
+    cfg["split_max_file_time"] = float(req.get("split_max_file_time", 3600.0))
+    cfg["split_max_idle_time"] = float(req.get("split_max_idle_time", 1.0))
+    cfg["split_tx_drop_shorter_than"] = float(req.get("split_tx_drop_shorter_than", 0.0))
+    if cfg["split_min_file_time"] > cfg["split_max_file_time"]:
+        raise RequestError("split_min_file_time nesmí být větší než split_max_file_time")
     return cfg
 
 
@@ -107,6 +113,11 @@ def render_conf(cfg: dict, record: bool, password: str = "") -> str:
             type = "file";
             directory = "{RECORDINGS_DIR}";
             filename_template = "{cfg['filename_template']}";
+            split_on_transmission = true;
+            split_min_file_time = {cfg['split_min_file_time']};
+            split_max_file_time = {cfg['split_max_file_time']};
+            split_max_idle_time = {cfg['split_max_idle_time']};
+            split_tx_drop_shorter_than = {cfg['split_tx_drop_shorter_than']};
             bitrate = {cfg['mp3_bitrate']};
           }}
         );"""

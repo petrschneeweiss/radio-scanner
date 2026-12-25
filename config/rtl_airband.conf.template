@@ -18,6 +18,10 @@ devices:
             directory = "/srv/radio-scanner/recordings";
             filename_template = "LKVY";
             split_on_transmission = true;
+            split_min_file_time = 1.0;
+            split_max_file_time = 3600.0;
+            split_max_idle_time = 1.0;
+            split_tx_drop_shorter_than = 0.0;
             bitrate = 96;
           }
         );

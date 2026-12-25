@@ -41,6 +41,10 @@ class ScannerConfig(BaseModel):
     squelch_threshold: float = Field(..., ge=-200.0, le=0.0)
     mp3_bitrate: int = Field(128, ge=32, le=320)
     filename_template: str = Field("LKVY", pattern=r"^[A-Za-z0-9_.-]+$")
+    split_min_file_time: float = Field(1.0, ge=0.0, le=300.0)
+    split_max_file_time: float = Field(3600.0, ge=10.0, le=86400.0)
+    split_max_idle_time: float = Field(1.0, ge=0.1, le=60.0)
+    split_tx_drop_shorter_than: float = Field(0.0, ge=0.0, le=300.0)
 
 
 class SanRequest(BaseModel):
@@ -65,6 +69,10 @@ def parse_conf(path: Path) -> dict:
         "squelch_threshold": -30,
         "mp3_bitrate": 96,
         "filename_template": "LKVY",
+        "split_min_file_time": 1.0,
+        "split_max_file_time": 3600.0,
+        "split_max_idle_time": 1.0,
+        "split_tx_drop_shorter_than": 0.0,
     }
     if not path.exists():
         return data
@@ -82,6 +90,14 @@ def parse_conf(path: Path) -> dict:
         data["filename_template"] = m.group(1)
     if m := re.search(r"\bbitrate\s*=\s*([0-9]+)", text):
         data["mp3_bitrate"] = int(m.group(1))
+    if m := re.search(r"\bsplit_min_file_time\s*=\s*([0-9.]+)", text):
+        data["split_min_file_time"] = float(m.group(1))
+    if m := re.search(r"\bsplit_max_file_time\s*=\s*([0-9.]+)", text):
+        data["split_max_file_time"] = float(m.group(1))
+    if m := re.search(r"\bsplit_max_idle_time\s*=\s*([0-9.]+)", text):
+        data["split_max_idle_time"] = float(m.group(1))
+    if m := re.search(r"\bsplit_tx_drop_shorter_than\s*=\s*([0-9.]+)", text):
+        data["split_tx_drop_shorter_than"] = float(m.group(1))
     return data
 
 

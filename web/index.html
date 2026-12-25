@@ -6,6 +6,7 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    fieldset { margin-bottom: 1.5rem; padding: 1rem; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
     .empty { color: #666; padding: 2rem 0; }
@@ -14,10 +15,14 @@
 </head>
 <body>
   <header>
-    <h1>Nahrávky</h1>
+    <h1>Radio Scanner</h1>
     <a href="/settings.html">Settings</a>
   </header>
-  <main id="content">Načítám…</main>
+
+  <fieldset>
+    <legend>Nahrávky</legend>
+    <main id="content">Načítám…</main>
+  </fieldset>
 
   <script>
     function escapeHtml(value) {

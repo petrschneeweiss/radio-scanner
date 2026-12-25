@@ -10,5 +10,6 @@ ExecStart=/usr/bin/python3 -I /usr/local/bin/radio-apply-request
 # Běží jako root, ale bez setuid cesty a jen s těmi místy, kam skutečně zapisuje.
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/etc/radio-scanner /etc/nginx/snippets /run /tmp
+
+ReadWritePaths=/etc/radio-scanner /etc/nginx/snippets /var/log/nginx /run /tmp
 ProtectHome=true
