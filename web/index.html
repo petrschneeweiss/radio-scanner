@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="cs">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Radio Scanner</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
@@ -24,8 +25,8 @@
   </header>
 
   <fieldset>
-    <legend>Nahrávky</legend>
-    <main id="content">Načítám…</main>
+    <legend>Recordings</legend>
+    <main id="content">Loading…</main>
   </fieldset>
 
   <script>
@@ -45,7 +46,7 @@
         const res = await fetch('/api/recordings', { cache: 'no-store' });
         if (!res.ok) {
           const text = await res.text();
-          throw new Error(`API vrátilo HTTP ${res.status}${text ? `: ${text}` : ''}`);
+          throw new Error(`API returned HTTP ${res.status}${text ? `: ${text}` : ''}`);
         }
         const data = await res.json();
         const files = Array.isArray(data.files) ? data.files : [];
@@ -53,7 +54,7 @@
         if (signature === lastSignature) return;
         lastSignature = signature;
         if (files.length === 0) {
-          el.innerHTML = '<p class="empty">Žádné nahrávky.</p>';
+          el.innerHTML = '<p class="empty">No recordings.</p>';
           return;
         }
         const rows = files.map(f => {
@@ -86,8 +87,8 @@
         }).join('');
         el.innerHTML = rows;
       } catch (err) {
-        const msg = err && err.message ? err.message : 'Neznámá chyba při načítání nahrávek.';
-        el.innerHTML = `<div class="error">Nepodařilo se načíst seznam nahrávek: ${escapeHtml(msg)}</div>`;
+        const msg = err && err.message ? err.message : 'Unknown error loading recordings.';
+        el.innerHTML = `<div class="error">Failed to load recordings: ${escapeHtml(msg)}</div>`;
       }
     }
     // Pause all audio elements except the one currently playing.

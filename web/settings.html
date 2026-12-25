@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="cs">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Settings – Radio Scanner</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
@@ -19,25 +20,25 @@
 <body>
   <header>
     <h1>Settings</h1>
-    <a href="/">Zpět na nahrávky</a>
+    <a href="/">Back to recordings</a>
   </header>
 
   <form id="cfg-form">
     <fieldset>
       <legend>RTL-SDR</legend>
-      <label>Frekvence (MHz) <input name="freq_mhz" type="number" step="0.001" value="119.605" required></label>
+      <label>Frequency (MHz) <input name="freq_mhz" type="number" step="0.001" value="119.605" required></label>
       <label>Gain <input name="gain" type="number" step="0.1" value="32.8" required></label>
       <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="1" max="0" value="-30" required></label>
       <label>MP3 bitrate (kbps) <input name="mp3_bitrate" type="number" step="16" value="128" required></label>
       <label>File name prefix (mandatory) <input name="filename_template" type="text" value="LKVY" pattern="[A-Za-z0-9_-]+" required></label>
-      <label>Min file time (s) — minimální délka souboru <input name="split_min_file_time" type="number" step="0.1" value="1.0" min="0" max="300" required></label>
-      <label>Max file time (s) — maximální délka souboru <input name="split_max_file_time" type="number" step="1" value="3600" min="10" max="86400" required></label>
-      <label>Max idle time (s) — maximální ticho před rozdělením <input name="split_max_idle_time" type="number" step="0.1" value="1.0" min="0.1" max="60" required></label>
-      <label>Drop shorter than (s) — zahodit vysílání kratší než <input name="split_tx_drop_shorter_than" type="number" step="0.1" value="0.0" min="0" max="300" required></label>
+      <label>Min file time (s) — minimum recording duration <input name="split_min_file_time" type="number" step="0.1" value="1.0" min="0" max="300" required></label>
+      <label>Max file time (s) — maximum recording duration <input name="split_max_file_time" type="number" step="1" value="3600" min="10" max="86400" required></label>
+      <label>Max idle time (s) — maximum silence before split <input name="split_max_idle_time" type="number" step="0.1" value="1.0" min="0.1" max="60" required></label>
+      <label>Drop shorter than (s) — discard transmissions shorter than <input name="split_tx_drop_shorter_than" type="number" step="0.1" value="0.0" min="0" max="300" required></label>
       <div class="row">
-        <button type="submit">Uložit a spustit nahrávání</button>
-        <button type="button" id="tuning-start">Poslech při ladění (bez zápisu)</button>
-        <button type="button" id="tuning-stop">Ukončit poslech</button>
+        <button type="submit">Save and start recording</button>
+        <button type="button" id="tuning-start">Listen while tuning (no recording)</button>
+        <button type="button" id="tuning-stop">Stop listening</button>
       </div>
       <div class="row">
         <audio id="listen" controls preload="none" style="width:100%"></audio>
@@ -46,12 +47,12 @@
   </form>
 
   <fieldset>
-    <legend>TLS SAN certifikát</legend>
-    <label>SAN položky (jedna na řádek, např. DNS:scanner.local nebo IP:192.168.37.221)
+    <legend>TLS SAN Certificate</legend>
+    <label>SAN entries (one per line, e.g. DNS:scanner.local or IP:192.168.37.221)
       <textarea id="sans" rows="4"></textarea>
     </label>
     <div class="row">
-      <button type="button" id="regen-cert">Přegenerovat certifikát</button>
+      <button type="button" id="regen-cert">Regenerate certificate</button>
     </div>
   </fieldset>
 
@@ -97,7 +98,7 @@
         split_tx_drop_shorter_than: parseNum(fd, 'split_tx_drop_shorter_than', false)
       };
       if (Number.isNaN(cfg.freq_mhz) || Number.isNaN(cfg.squelch_threshold) || cfg.squelch_threshold > 0) {
-        throw new Error('Zkontroluj hodnoty formuláře (squelch musí být <= 0).');
+        throw new Error('Check form values (squelch must be <= 0).');
       }
       return cfg;
     }
@@ -113,7 +114,7 @@
           }
         }
       } catch (err) {
-        setStatus('err', `Nelze načíst konfiguraci: ${err.message}`);
+        setStatus('err', `Failed to load config: ${err.message}`);
       }
     }
 
@@ -124,7 +125,7 @@
       try {
         await fn();
       } catch (err) {
-        setStatus('err', err && err.message ? err.message : 'Neočekávaná chyba.');
+        setStatus('err', err && err.message ? err.message : 'Unexpected error.');
       } finally {
         buttons.forEach(b => b.disabled = false);
       }
@@ -135,12 +136,12 @@
         const info = await callApi('/api/tls/info');
         document.getElementById('sans').value = (info.sans || []).join('\n');
       } catch (err) {
-        setStatus('err', `Nelze načíst TLS info: ${err.message}`);
+        setStatus('err', `Failed to load TLS info: ${err.message}`);
       }
     }
 
-    // Požadavek se předá API (202 + request_id) a pak se čeká na výsledek,
-    // který zpracovává root služba radio-apply.service.
+    // Request is submitted to the API (202 + request_id), then we wait for
+    // the result processed by the root service radio-apply.service.
     async function submitAndWait(url, body) {
       const opts = { method: 'POST' };
       if (body !== undefined) {
@@ -148,7 +149,7 @@
         opts.body = JSON.stringify(body);
       }
       const { request_id } = await callApi(url, opts);
-      setStatus('ok', 'Požadavek přijat, čekám na zpracování…');
+      setStatus('ok', 'Request accepted, waiting for processing…');
       for (let i = 0; i < 120; i++) {
         await new Promise(r => setTimeout(r, 1000));
         const st = await callApi(`/api/requests/${encodeURIComponent(request_id)}`);
@@ -156,10 +157,10 @@
         setStatus(st.state === 'ok' ? 'ok' : 'err', st.message);
         return st.state;
       }
-      throw new Error('Požadavek se nezpracoval do 2 minut, zkontroluj stav služeb.');
+      throw new Error('Request not processed within 2 minutes, check service status.');
     }
 
-    // Přehrávač ukazuje na stream jen během poslechu.
+    // Player points to the stream only during listening.
     function setListen(on) {
       const audio = document.getElementById('listen');
       if (on) {
@@ -194,10 +195,10 @@
       withBusy(e.currentTarget, async () => {
         const sans = document.getElementById('sans').value
           .split('\n').map(s => s.trim()).filter(Boolean);
-        if (sans.length === 0) throw new Error('Zadej alespoň jednu SAN položku.');
+        if (sans.length === 0) throw new Error('Enter at least one SAN entry.');
         const state = await submitAndWait('/api/tls/regenerate', { sans });
         if (state === 'ok') {
-          setStatus('ok', 'Certifikát přegenerován. Stránka se reloadne za 2 sekundy…');
+          setStatus('ok', 'Certificate regenerated. Page will reload in 2 seconds…');
           setTimeout(() => location.reload(), 2000);
         }
       });

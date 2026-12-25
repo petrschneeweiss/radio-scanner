@@ -11,9 +11,10 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-# API nic nespouští s root právy. Požadavky zapisuje do inboxu a výsledek čte
-# z adresáře status. Zpracovává je root služba radio-apply.service, kterou
-# spouští path unit radio-apply.path (viz scripts/radio-apply-request).
+# API does not run with root privileges. Requests are written to the inbox
+# directory and results are read from the status directory. They are processed
+# by the root service radio-apply.service, triggered by the path unit
+# radio-apply.path (see scripts/radio-apply-request).
 RUN_DIR = Path("/run/radio-scanner")
 INBOX_DIR = RUN_DIR / "inbox"
 STATUS_DIR = RUN_DIR / "status"
@@ -25,8 +26,8 @@ REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # RuntimeDirectory vytváří /run/radio-scanner, podadresáře si necháváme my
-    # (vlastník radio-web, takže je může zapisovat API).
+    # /run/radio-scanner is created by RuntimeDirectory; subdirectories are
+    # created here (owned by radio-web, so the API can write to them).
     INBOX_DIR.mkdir(parents=True, exist_ok=True)
     STATUS_DIR.mkdir(parents=True, exist_ok=True)
     yield
@@ -52,12 +53,12 @@ class SanRequest(BaseModel):
 
 
 def enqueue(action: str, payload: dict) -> str:
-    """Zapíše požadavek do inboxu atomicky (tmp soubor + přejmenování)."""
+    """Write a request to inbox atomically (tmp file + rename)."""
     request_id = secrets.token_hex(16)
     body = json.dumps({"id": request_id, "action": action, **payload}).encode("utf-8")
     tmp = INBOX_DIR / f".{request_id}.tmp"
     tmp.write_bytes(body)
-    # Prefix s časem zajišťuje pořadí zpracování.
+    # Time prefix ensures correct processing order.
     os.replace(tmp, INBOX_DIR / f"{time.time_ns():020d}-{request_id}.json")
     return request_id
 
@@ -102,7 +103,7 @@ def parse_conf(path: Path) -> dict:
 
 
 def normalize_san(part: str) -> str:
-    # OpenSSL vypisuje IP jako "IP Address:x", naše validace čeká "IP:x".
+    # OpenSSL outputs IP as "IP Address:x"; our validation expects "IP:x".
     part = part.strip()
     if part.startswith("IP Address:"):
         return "IP:" + part[len("IP Address:"):]
@@ -143,13 +144,13 @@ def stop_tuning():
 @app.get("/api/requests/{request_id}")
 def request_status(request_id: str):
     if not REQUEST_ID_RE.fullmatch(request_id):
-        raise HTTPException(status_code=400, detail="Neplatné ID požadavku")
+        raise HTTPException(status_code=400, detail="Invalid request ID")
     status_file = STATUS_DIR / f"{request_id}.json"
     if status_file.exists():
         return json.loads(status_file.read_text(encoding="utf-8"))
     if any(INBOX_DIR.glob(f"*-{request_id}.json")):
         return {"id": request_id, "state": "queued"}
-    raise HTTPException(status_code=404, detail="Neznámý požadavek")
+    raise HTTPException(status_code=404, detail="Unknown request")
 
 
 @app.get("/api/tls/info")
@@ -169,8 +170,8 @@ def tls_info():
 @app.post("/api/tls/regenerate", status_code=202)
 def regenerate_tls(req: SanRequest):
     if not req.sans:
-        raise HTTPException(status_code=400, detail="Chybí SAN položky")
+        raise HTTPException(status_code=400, detail="Missing SAN entries")
     for entry in req.sans:
         if not re.fullmatch(r"(DNS:[A-Za-z0-9.-]+|IP:[0-9a-fA-F:.]+)", entry):
-            raise HTTPException(status_code=400, detail=f"Neplatný SAN: {entry}")
+            raise HTTPException(status_code=400, detail=f"Invalid SAN: {entry}")
     return {"request_id": enqueue("tls-regen", {"sans": req.sans})}
