@@ -10,7 +10,10 @@
     legend { font-weight: bold; }
     .recording { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
     .recording:last-child { border-bottom: none; }
-    .recording a { flex: 1; text-decoration: none; color: #1a1a1a; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+
+    .recording .info { flex: 1; display: flex; flex-direction: column; gap: 0.15rem; }
+    .recording .info a { text-decoration: none; color: #1a1a1a; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recording .info time { font-size: 0.8rem; color: #666; }
     .recording audio { height: 32px; flex-shrink: 0; }
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
@@ -61,7 +64,6 @@
           return `
             <div class="recording">
               <audio controls preload="none" src="/recordings/${encoded}"></audio>
-              <a href="/recordings/${encoded}" download>${safeName}</a>
             </div>
           `;
         }).join('');
