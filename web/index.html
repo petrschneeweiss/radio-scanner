@@ -60,8 +60,8 @@
           const safeName = escapeHtml(f.name);
           const encoded = encodeURIComponent(f.name);
           const dt = new Date(f.mtime * 1000);
-          const dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric' });
-          const timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+          const dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+          const timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
           return `
             <div class="recording">
               <audio controls preload="none" src="/recordings/${encoded}"></audio>
