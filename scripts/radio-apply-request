@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Zpracuje požadavky z /run/radio-scanner/inbox.
+"""Process requests from /run/radio-scanner/inbox.
 
-Spouští ho radio-apply.service jako root, kdykoli path unit radio-apply.path
-zaznamená změnu v inboxu. API nemá žádná root oprávnění, jen zapisuje JSON
-požadavky. Každý požadavek se znovu validuje, konfigurace se generuje zde
-a výsledek se zapíše do status/<id>.json.
+Executed by radio-apply.service as root whenever path unit radio-apply.path
+detects a change in the inbox. The API has no root privileges and only writes
+JSON requests. Each request is re-validated, configuration is generated here,
+and the result is written to status/<id>.json.
 
-Ladicí režim (poslech) streamuje přes rtl_airband do lokálního Icecastu,
-ke kterému nginx proxuje /listen/.
+Debug mode (listening) streams via rtl_airband to a local Icecast server,
+proxied by nginx at /listen/.
 
-Spouštěj s `python3 -I` (izolovaný režim, neimportuje moduly z cwd).
+Run with `python3 -I` (isolated mode, does not import modules from cwd).
 """
 import grp
 import json
@@ -41,7 +41,7 @@ STATUS_KEEP_SECONDS = 24 * 3600
 
 
 class RequestError(Exception):
-    """Chyba způsobená vstupem nebo stavem systému (lze opravit a zkusit znovu)."""
+    """Error caused by invalid input or system state (fixable, retryable)."""
 
 
 def log(msg: str) -> None:
@@ -60,16 +60,16 @@ def atomic_write(path: Path, text: str, mode: int = 0o644, group: str | None = N
 def systemctl(*args: str, check: bool = True) -> None:
     proc = subprocess.run(["systemctl", *args], capture_output=True, text=True)
     if check and proc.returncode != 0:
-        raise RequestError(f"systemctl {' '.join(args)} selhal: {proc.stderr.strip()}")
+        raise RequestError(f"systemctl {' '.join(args)} failed: {proc.stderr.strip()}")
 
 
 def icecast_password() -> str:
     try:
         pw = ICECAST_PASS_FILE.read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise RequestError(f"Chybí heslo Icecastu ({ICECAST_PASS_FILE}): {exc}") from exc
+        raise RequestError(f"Missing Icecast password ({ICECAST_PASS_FILE}): {exc}") from exc
     if not PASSWORD_RE.fullmatch(pw):
-        raise RequestError("Neplatné heslo Icecastu")
+        raise RequestError("Invalid Icecast password")
     return pw
 
 
@@ -83,23 +83,23 @@ def validate_config(req: dict) -> dict:
             "filename_template": str(req["filename_template"]),
         }
     except (KeyError, TypeError, ValueError) as exc:
-        raise RequestError(f"Neplatná konfigurace: {exc}") from exc
+        raise RequestError(f"Invalid configuration: {exc}") from exc
     if not 24.0 <= cfg["freq_mhz"] <= 1766.0:
-        raise RequestError("Frekvence mimo rozsah 24–1766 MHz")
+        raise RequestError("Frequency out of range 24–1766 MHz")
     if not 0.0 <= cfg["gain"] <= 50.0:
-        raise RequestError("Gain mimo rozsah 0–50")
+        raise RequestError("Gain out of range 0–50")
     if not -200.0 <= cfg["squelch_threshold"] <= 0.0:
-        raise RequestError("Squelch mimo rozsah -200–0")
+        raise RequestError("Squelch out of range -200–0")
     if not 32 <= cfg["mp3_bitrate"] <= 320:
-        raise RequestError("Bitrate mimo rozsah 32–320")
+        raise RequestError("Bitrate out of range 32–320")
     if not FILENAME_RE.fullmatch(cfg["filename_template"]):
-        raise RequestError("Neplatný filename_template")
+        raise RequestError("Invalid filename_template")
     cfg["split_min_file_time"] = float(req.get("split_min_file_time", 1.0))
     cfg["split_max_file_time"] = float(req.get("split_max_file_time", 3600.0))
     cfg["split_max_idle_time"] = float(req.get("split_max_idle_time", 1.0))
     cfg["split_tx_drop_shorter_than"] = float(req.get("split_tx_drop_shorter_than", 0.0))
     if cfg["split_min_file_time"] > cfg["split_max_file_time"]:
-        raise RequestError("split_min_file_time nesmí být větší než split_max_file_time")
+        raise RequestError("split_min_file_time must not exceed split_max_file_time")
     return cfg
 
 
@@ -160,10 +160,10 @@ def render_conf(cfg: dict, record: bool, password: str = "") -> str:
 def do_record(req: dict) -> str:
     cfg = validate_config(req)
     atomic_write(CONF_PATH, render_conf(cfg, record=True))
-    # Poslech a nahrávání nemohou držet dongle současně.
+    # Listening and recording cannot hold the dongle simultaneously.
     systemctl("stop", "radio-tuning.service", check=False)
     systemctl("restart", "radio-scanner.service")
-    return f"Konfigurace uložena, centerfreq {int(round(cfg['freq_mhz'] * 1_000_000))} Hz, služba restartována."
+    return f"Configuration saved, centerfreq {int(round(cfg['freq_mhz'] * 1_000_000))} Hz, service restarted."
 
 
 def journal_tail(unit: str, lines: int = 8) -> str:
@@ -171,27 +171,27 @@ def journal_tail(unit: str, lines: int = 8) -> str:
         ["journalctl", "-u", unit, "-n", str(lines), "--no-pager", "-o", "cat"],
         capture_output=True, text=True,
     )
-    return proc.stdout.strip() or "(žádný výstup v journalu)"
+    return proc.stdout.strip() or "(no output in journal)"
 
 
 def wait_for_stream(timeout: int = 20) -> None:
-    """Počká, až rtl_airband připojí zdroj na mountpoint v Icecastu."""
+    """Wait until rtl_airband connects its source to the Icecast mountpoint."""
     url = f"http://127.0.0.1:{ICECAST_PORT}/{TUNING_MOUNT}"
     deadline = time.time() + timeout
     while time.time() < deadline:
         active = subprocess.run(["systemctl", "is-active", "--quiet", "radio-tuning.service"])
         if active.returncode != 0:
-            raise RequestError("Služba radio-tuning spadla. Výstup journalu:\n" + journal_tail("radio-tuning.service"))
+            raise RequestError("Service radio-tuning crashed. Journal output:\n" + journal_tail("radio-tuning.service"))
         try:
-            # Status 200 znamená, že zdroj je připojený; tělo streamu nečteme.
+            # Status 200 means source is connected; we don't read the stream body.
             with urllib.request.urlopen(url, timeout=3) as resp:
                 if resp.status == 200:
                     return
         except urllib.error.URLError:
-            pass  # 404 = zdroj zatím není; čekáme dál
+            pass  # 404 = source not yet connected; keep waiting
         time.sleep(1)
     raise RequestError(
-        "rtl_airband se nepřipojil k Icecastu na " + TUNING_MOUNT + ". Výstup journalu:\n"
+        "rtl_airband failed to connect to Icecast on " + TUNING_MOUNT + ". Journal output:\n"
         + journal_tail("radio-tuning.service")
     )
 
@@ -199,32 +199,32 @@ def wait_for_stream(timeout: int = 20) -> None:
 def do_tuning_start(req: dict) -> str:
     cfg = validate_config(req)
     password = icecast_password()
-    # Config obsahuje heslo zdroje, proto jen root a skupina radio.
+    # Config contains the source password, so restrict to root and group radio.
     atomic_write(TUNING_CONF, render_conf(cfg, record=False, password=password), mode=0o640, group="radio")
     systemctl("restart", "radio-icecast.service")
     systemctl("stop", "radio-scanner.service", check=False)
     systemctl("restart", "radio-tuning.service")
     wait_for_stream()
-    return "Poslech běží, stream " + TUNING_MOUNT + " je připojený."
+    return "Listening active, stream " + TUNING_MOUNT + " is connected."
 
 
 def do_tuning_stop(_req: dict) -> str:
     systemctl("stop", "radio-tuning.service", check=False)
     systemctl("start", "radio-scanner.service")
-    return "Poslech ukončen, nahrávání obnoveno."
+    return "Listening stopped, recording resumed."
 
 
 def do_tls_regen(req: dict) -> str:
     sans = req.get("sans")
     if not isinstance(sans, list) or not sans:
-        raise RequestError("Chybí SAN položky")
+        raise RequestError("Missing SAN entries")
     for entry in sans:
         if not isinstance(entry, str) or not SAN_RE.fullmatch(entry):
-            raise RequestError(f"Neplatný SAN: {entry}")
+            raise RequestError(f"Invalid SAN: {entry}")
     proc = subprocess.run([TLS_HELPER, *sans], capture_output=True, text=True)
     if proc.returncode != 0:
-        raise RequestError(f"Přegenerování certifikátu selhalo: {proc.stderr.strip()}")
-    return f"Certifikát přegenerován pro: {', '.join(sans)}"
+        raise RequestError(f"Certificate regeneration failed: {proc.stderr.strip()}")
+    return f"Certificate regenerated for: {', '.join(sans)}"
 
 
 HANDLERS = {
@@ -250,36 +250,36 @@ def process(path: Path) -> None:
     try:
         req = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        log(f"Nelze číst {path.name}: {exc}")
+        log(f"Cannot read {path.name}: {exc}")
         path.unlink(missing_ok=True)
         return
 
     request_id = str(req.get("id", ""))
     action = str(req.get("action", ""))
     if not REQUEST_ID_RE.fullmatch(request_id):
-        log(f"Požadavek bez platného ID: {path.name}")
+        log(f"Request with invalid ID: {path.name}")
         path.unlink(missing_ok=True)
         return
 
     try:
         handler = HANDLERS.get(action)
         if handler is None:
-            raise RequestError(f"Neznámá akce: {action}")
+            raise RequestError(f"Unknown action: {action}")
         write_status(request_id, action, "ok", handler(req))
         log(f"{action} {request_id}: ok")
     except RequestError as exc:
         write_status(request_id, action, "error", str(exc))
         log(f"{action} {request_id}: {exc}")
-    except Exception as exc:  # neočekávaná chyba: zapsat do statusu i do logu
-        write_status(request_id, action, "error", "Interní chyba, viz journalctl -u radio-apply")
-        log(f"{action} {request_id}: neočekávaná chyba: {exc!r}")
+    except Exception as exc:  # unexpected error: write to both status and log
+        write_status(request_id, action, "error", "Internal error, see journalctl -u radio-apply")
+        log(f"{action} {request_id}: unexpected error: {exc!r}")
     finally:
-        # Status je zapsaný dřív, než zmizí požadavek, takže UI nezůstane bez odpovědi.
+        # Status is written before the request is removed, so UI always gets a response.
         path.unlink(missing_ok=True)
 
 
 def pending() -> list[Path]:
-    # Jen běžné soubory; symlinky a adresáře se ignorují, jinak by smyčka v main() neskončila.
+    # Only regular files; symlinks and directories are ignored to avoid infinite loop in main().
     return sorted(
         p for p in INBOX_DIR.iterdir()
         if p.suffix == ".json"
@@ -297,12 +297,12 @@ def prune_status() -> None:
 
 
 def main() -> int:
-    # Inbox a status vytváří API (vlastník radio-web). Bez něj není co dělat.
+    # Inbox and status are created by API (owned by radio-web). Nothing to do without them.
     if not INBOX_DIR.is_dir():
-        log("Inbox neexistuje, nic ke zpracování.")
+        log("Inbox does not exist, nothing to process.")
         return 0
     STATUS_DIR.mkdir(exist_ok=True)
-    # Smyčka dočistí i požadavky, které přišly během zpracování.
+    # Loop also drains requests that arrived during processing.
     while True:
         batch = pending()
         if not batch:
