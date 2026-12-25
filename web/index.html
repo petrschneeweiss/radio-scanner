@@ -71,6 +71,14 @@
         el.innerHTML = `<div class="error">Nepodařilo se načíst seznam nahrávek: ${escapeHtml(msg)}</div>`;
       }
     }
+    // Pause all audio elements except the one currently playing.
+    document.addEventListener('play', (e) => {
+      if (e.target.tagName !== 'AUDIO') return;
+      document.querySelectorAll('audio').forEach(a => {
+        if (a !== e.target) a.pause();
+      });
+    }, true);
+
     loadRecordings();
     setInterval(loadRecordings, 10000);
   </script>
