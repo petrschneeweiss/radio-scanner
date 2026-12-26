@@ -1,7 +1,7 @@
-# radio-scanner
+# Radio-Scanner
 
 Turnkey VHF aviation scanner for **Raspberry Pi OS Lite (64-bit)**.
-Captures airband audio via RTL-SDR, records MP3 files, and provides a web UI
+Captures airband audio via RTL-SDR, records MP3 files, and provides a simple web UI
 for live tuning and configuration — all managed through systemd units.
 
 ## What It Does

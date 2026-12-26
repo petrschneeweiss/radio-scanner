@@ -7,7 +7,7 @@ Type=oneshot
 TimeoutStartSec=300
 ExecStart=/usr/bin/python3 -I /usr/local/bin/radio-apply-request
 
-# Běží jako root, ale bez setuid cesty a jen s těmi místy, kam skutečně zapisuje.
+# Runs as root, but without setuid path and only with the directories it actually writes to.
 NoNewPrivileges=true
 ProtectSystem=strict
 

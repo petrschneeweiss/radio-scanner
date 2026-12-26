@@ -1,5 +1,8 @@
 __pycache__/
 *.py[cod]
+*.pem
+*.key
+*.crt
 .venv/
 venv/
 .DS_Store

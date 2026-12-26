@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 import socket
+import stat
 import subprocess
 import time
 from contextlib import asynccontextmanager
@@ -117,12 +118,27 @@ def get_config():
 
 @app.get("/api/recordings")
 def list_recordings():
-    if not RECORDINGS_DIR.exists():
+    if not RECORDINGS_DIR.is_dir():
         return {"files": []}
-    items = []
-    for p in sorted(RECORDINGS_DIR.glob("*.mp3"), key=lambda x: x.stat().st_mtime, reverse=True):
-        st = p.stat()
-        items.append({"name": p.name, "size": st.st_size, "mtime": int(st.st_mtime)})
+
+    entries: list[tuple[str, os.stat_result]] = []
+    with os.scandir(RECORDINGS_DIR) as it:
+        for entry in it:
+            if not entry.name.endswith(".mp3"):
+                continue
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                continue
+            entries.append((entry.name, st))
+
+    entries.sort(key=lambda item: item[1].st_mtime, reverse=True)
+    items = [
+        {"name": name, "size": st.st_size, "mtime": int(st.st_mtime)}
+        for name, st in entries
+    ]
     return {"files": items}
 
 
