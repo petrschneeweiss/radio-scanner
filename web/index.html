@@ -50,12 +50,6 @@
       <label>Date
         <input type="date" id="filterDate">
       </label>
-      <label>Min duration (s)
-        <input type="number" id="filterMinDur" min="0" step="1" style="width:5rem" placeholder="0">
-      </label>
-      <label>Max duration (s)
-        <input type="number" id="filterMaxDur" min="0" step="1" style="width:5rem" placeholder="&#8734;">
-      </label>
       <label>Time from
         <input type="time" id="filterTimeFrom" step="1">
       </label>
@@ -112,8 +106,6 @@
 
     function applyFilters(files) {
       const dateVal = document.getElementById('filterDate').value;
-      const minDur = parseFloat(document.getElementById('filterMinDur').value) || 0;
-      const maxDur = parseFloat(document.getElementById('filterMaxDur').value) || Infinity;
       const timeFrom = document.getElementById('filterTimeFrom').value;
       const timeTo = document.getElementById('filterTimeTo').value;
 
@@ -123,8 +115,6 @@
           const fileDate = ts.date.slice(0, 4) + '-' + ts.date.slice(4, 6) + '-' + ts.date.slice(6, 8);
           if (fileDate !== dateVal) return false;
         }
-        if (minDur > 0 && (f.duration || 0) < minDur) return false;
-        if (maxDur < Infinity && (f.duration || 0) > maxDur) return false;
         if (timeFrom && ts) {
           const t = ts.time;
           if (t < timeFrom) return false;
@@ -248,7 +238,7 @@
     }, true);
 
     // Attach filter change handlers
-    ['filterDate', 'filterMinDur', 'filterMaxDur', 'filterTimeFrom', 'filterTimeTo'].forEach(id => {
+    ['filterDate', 'filterTimeFrom', 'filterTimeTo'].forEach(id => {
       document.getElementById(id).addEventListener('input', renderAndStore);
     });
 
