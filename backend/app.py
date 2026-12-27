@@ -116,6 +116,61 @@ def get_config():
     return parse_conf(CONF_PATH)
 
 
+def estimate_mp3_duration(path: Path, file_size: int) -> float:
+    """Estimate MP3 duration from file size and bitrate.
+
+    Instead of decoding the entire file, we probe the first few frames
+    to determine average bitrate, then extrapolate from file size.
+    Falls back to 0.0 on failure.
+    """
+    # Common LAME bitrate table (kbps) indexed by MPEG1 Layer3 index.
+    # For other modes we fall back to a generic average.
+    BITRATES_V1L3 = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0
+    ]
+    BITRATES_V2L3 = [
+        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0
+    ]
+
+    try:
+        with open(path, "rb") as f:
+            # Read enough for a few frames to find a valid sync.
+            data = f.read(8192)
+    except OSError:
+        return 0.0
+
+    # Search for frame sync (0xFFE* or 0xFFF*)
+    for i in range(min(len(data) - 4, 4096)):
+        if data[i] == 0xFF and (data[i + 1] & 0xE0) == 0xE0:
+            header = data[i:i + 4]
+            version_bits = (header[1] >> 3) & 0x03
+            # 0 = MPEG 2.5, 2 = MPEG 2, 3 = MPEG 1
+            if version_bits == 1:
+                continue  # reserved
+            layer_bits = (header[1] >> 1) & 0x03
+            if layer_bits == 0:
+                continue  # reserved (Layer I)
+            bitrate_index = (header[2] >> 4) & 0x0F
+            if bitrate_index == 0 or bitrate_index == 15:
+                continue
+
+            if version_bits in (0, 2):
+                bitrate_kbps = BITRATES_V2L3[bitrate_index]
+            else:
+                bitrate_kbps = BITRATES_V1L3[bitrate_index]
+
+            if bitrate_kbps <= 0:
+                continue
+
+            # Average bitrate in bytes/sec
+            bytes_per_sec = (bitrate_kbps * 1000) / 8
+            if bytes_per_sec > 0 and file_size > 0:
+                return round(file_size / bytes_per_sec, 1)
+            break
+
+    return 0.0
+
+
 @app.get("/api/recordings")
 def list_recordings():
     if not RECORDINGS_DIR.is_dir():
@@ -136,7 +191,12 @@ def list_recordings():
 
     entries.sort(key=lambda item: item[1].st_mtime, reverse=True)
     items = [
-        {"name": name, "size": st.st_size, "mtime": int(st.st_mtime)}
+        {
+            "name": name,
+            "size": st.st_size,
+            "mtime": int(st.st_mtime),
+            "duration": estimate_mp3_duration(RECORDINGS_DIR / name, st.st_size),
+        }
         for name, st in entries
     ]
     return {"files": items}

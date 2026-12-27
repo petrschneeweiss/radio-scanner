@@ -5,17 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Radio Scanner</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
     fieldset { margin-bottom: 1.5rem; padding: 1rem; }
     legend { font-weight: bold; }
-    .recording { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
-    .recording:last-child { border-bottom: none; }
-    .recording audio { height: 32px; flex-shrink: 0; }
-    .recording time { font-size: 0.8rem; color: #666; white-space: nowrap; flex-shrink: 0; }
-    .recording a { flex: 1; text-decoration: none; color: #1a1a1a; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 1.5rem; }
+
+    /* Filter bar */
+    .filters { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; align-items: center; }
+    .filters label { font-size: 0.85rem; color: #444; }
+    .filters input, .filters select { font-size: 0.85rem; padding: 0.25rem 0.4rem; border: 1px solid #ccc; border-radius: 4px; }
+    .filters input[type="date"] { width: 9rem; }
+    .filters select { width: 7rem; }
+
+    /* Recording table */
+    .rec-table { width: 100%; border-collapse: collapse; }
+    .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
+    .rec-table th:hover { color: #111; }
+    .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
+    .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
+    .rec-table tr:last-child td { border-bottom: none; }
+    .rec-table .col-player { width: 200px; }
+    .rec-table .col-duration { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; }
+    .rec-table .col-size { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; }
+    .rec-table .col-time { width: 140px; white-space: nowrap; font-size: 0.85rem; color: #666; }
+    .rec-table .col-filename { text-align: right; }
+    .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .rec-table audio { height: 30px; }
+
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
+    .count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
   </style>
 </head>
 <body>
@@ -26,7 +45,27 @@
 
   <fieldset>
     <legend>Recordings</legend>
-    <main id="content">Loading…</main>
+
+    <div class="filters">
+      <label>Date
+        <input type="date" id="filterDate">
+      </label>
+      <label>Min duration (s)
+        <input type="number" id="filterMinDur" min="0" step="1" style="width:5rem" placeholder="0">
+      </label>
+      <label>Max duration (s)
+        <input type="number" id="filterMaxDur" min="0" step="1" style="width:5rem" placeholder="&#8734;">
+      </label>
+      <label>Time from
+        <input type="time" id="filterTimeFrom" step="1">
+      </label>
+      <label>Time to
+        <input type="time" id="filterTimeTo" step="1">
+      </label>
+    </div>
+
+    <div class="count" id="countInfo"></div>
+    <main id="content">Loading&hellip;</main>
   </fieldset>
 
   <script>
@@ -38,7 +77,146 @@
         .replaceAll('"', '&quot;');
     }
 
+    function formatSize(bytes) {
+      if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+      if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+      return bytes + ' B';
+    }
+
+    function formatDuration(seconds) {
+      if (!seconds || seconds <= 0) return '&mdash;';
+      const m = Math.floor(seconds / 60);
+      const s = Math.round(seconds % 60);
+      return m + ':' + String(s).padStart(2, '0');
+    }
+
+    let allFiles = [];
     let lastSignature = '';
+    let sortCol = 'mtime';
+    let sortAsc = false;
+
+    function parseTimestamp(name) {
+      const m = name.match(/_(\d{8})_(\d{6})/);
+      if (!m) return null;
+      const y = m[1].slice(0, 4), mo = m[1].slice(4, 6), d = m[1].slice(6, 8);
+      const hh = m[2].slice(0, 2), mm = m[2].slice(2, 4), ss = m[2].slice(4, 6);
+      const dt = new Date(Date.UTC(+y, +mo - 1, +d, +hh, +mm, +ss));
+      return {
+        date: m[1],
+        time: hh + ':' + mm + ':' + ss,
+        utcSeconds: dt.getTime() / 1000,
+        displayDate: dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+        displayTime: dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }),
+      };
+    }
+
+    function applyFilters(files) {
+      const dateVal = document.getElementById('filterDate').value;
+      const minDur = parseFloat(document.getElementById('filterMinDur').value) || 0;
+      const maxDur = parseFloat(document.getElementById('filterMaxDur').value) || Infinity;
+      const timeFrom = document.getElementById('filterTimeFrom').value;
+      const timeTo = document.getElementById('filterTimeTo').value;
+
+      return files.filter(f => {
+        const ts = parseTimestamp(f.name);
+        if (dateVal && ts) {
+          const fileDate = ts.date.slice(0, 4) + '-' + ts.date.slice(4, 6) + '-' + ts.date.slice(6, 8);
+          if (fileDate !== dateVal) return false;
+        }
+        if (minDur > 0 && (f.duration || 0) < minDur) return false;
+        if (maxDur < Infinity && (f.duration || 0) > maxDur) return false;
+        if (timeFrom && ts) {
+          const t = ts.time;
+          if (t < timeFrom) return false;
+        }
+        if (timeTo && ts) {
+          const t = ts.time;
+          if (t > timeTo) return false;
+        }
+        return true;
+      });
+    }
+
+    function applySort(files) {
+      const sorted = [...files];
+      sorted.sort((a, b) => {
+        let va, vb;
+        switch (sortCol) {
+          case 'name': va = a.name; vb = b.name; return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+          case 'size': va = a.size; vb = b.size; break;
+          case 'duration': va = a.duration || 0; vb = b.duration || 0; break;
+          case 'time': default:
+            const ta = parseTimestamp(a.name);
+            const tb = parseTimestamp(b.name);
+            va = ta ? ta.utcSeconds : (a.mtime || 0);
+            vb = tb ? tb.utcSeconds : (b.mtime || 0);
+            break;
+        }
+        return sortAsc ? va - vb : vb - va;
+      });
+      return sorted;
+    }
+
+    function renderTable(files) {
+      const el = document.getElementById('content');
+      const countEl = document.getElementById('countInfo');
+
+      if (files.length === 0) {
+        el.innerHTML = '<p class="empty">No recordings match the current filters.</p>';
+        countEl.textContent = '';
+        return;
+      }
+
+      countEl.textContent = files.length + ' recording' + (files.length === 1 ? '' : 's');
+
+      const arrow = (col) => sortCol === col ? (sortAsc ? ' <span class="arrow">&#9650;</span>' : ' <span class="arrow">&#9660;</span>') : '';
+
+      let html = '<table class="rec-table"><thead><tr>';
+      html += '<th class="col-player">Player</th>';
+      html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
+      html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
+      html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
+      html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
+      html += '</tr></thead><tbody>';
+
+      for (const f of files) {
+        const encoded = encodeURIComponent(f.name);
+        const safeName = escapeHtml(f.name);
+        const ts = parseTimestamp(f.name);
+        const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
+
+        html += '<tr>';
+        html += '<td class="col-player"><audio controls preload="none" src="/recordings/' + encoded + '"></audio></td>';
+        html += '<td class="col-duration">' + formatDuration(f.duration) + '</td>';
+        html += '<td class="col-size">' + formatSize(f.size) + '</td>';
+        html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
+        html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
+        html += '</tr>';
+      }
+
+      html += '</tbody></table>';
+      el.innerHTML = html;
+
+      // Attach sort handlers
+      el.querySelectorAll('th[data-col]').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.col;
+          if (sortCol === col) {
+            sortAsc = !sortAsc;
+          } else {
+            sortCol = col;
+            sortAsc = false;
+          }
+          renderAndStore();
+        });
+      });
+    }
+
+    function renderAndStore() {
+      const filtered = applyFilters(allFiles);
+      const sorted = applySort(filtered);
+      renderTable(sorted);
+    }
 
     async function loadRecordings() {
       const el = document.getElementById('content');
@@ -50,47 +228,17 @@
         }
         const data = await res.json();
         const files = Array.isArray(data.files) ? data.files : [];
-        const signature = files.map(f => f.name).join(',');
+        const signature = files.map(f => f.name + ':' + f.size + ':' + (f.duration || 0)).join(',');
         if (signature === lastSignature) return;
         lastSignature = signature;
-        if (files.length === 0) {
-          el.innerHTML = '<p class="empty">No recordings.</p>';
-          return;
-        }
-        const rows = files.map(f => {
-          const safeName = escapeHtml(f.name);
-          const encoded = encodeURIComponent(f.name);
-          // Extract timestamp from filename: PREFIX_YYYYMMDD_HHMMSS.mp3
-          const tsMatch = f.name.match(/_(\d{8})_(\d{6})/);
-          let dateStr = '';
-          let timeStr = '';
-          if (tsMatch) {
-            const y = tsMatch[1].slice(0, 4);
-            const m = tsMatch[1].slice(4, 6);
-            const d = tsMatch[1].slice(6, 8);
-            const hh = tsMatch[2].slice(0, 2);
-            const mm = tsMatch[2].slice(2, 4);
-            const ss = tsMatch[2].slice(4, 6);
-            const dt = new Date(Date.UTC(+y, +m - 1, +d, +hh, +mm, +ss));
-            dateStr = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
-
-            timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' });
-          }
-          const timeHtml = dateStr ? `<time>${dateStr} ${timeStr}</time>` : '';
-          return `
-            <div class="recording">
-              <audio controls preload="none" src="/recordings/${encoded}"></audio>
-              ${timeHtml}
-              <a href="/recordings/${encoded}" download>${safeName}</a>
-            </div>
-          `;
-        }).join('');
-        el.innerHTML = rows;
+        allFiles = files;
+        renderAndStore();
       } catch (err) {
         const msg = err && err.message ? err.message : 'Unknown error loading recordings.';
         el.innerHTML = `<div class="error">Failed to load recordings: ${escapeHtml(msg)}</div>`;
       }
     }
+
     // Pause all audio elements except the one currently playing.
     document.addEventListener('play', (e) => {
       if (e.target.tagName !== 'AUDIO') return;
@@ -98,6 +246,11 @@
         if (a !== e.target) a.pause();
       });
     }, true);
+
+    // Attach filter change handlers
+    ['filterDate', 'filterMinDur', 'filterMaxDur', 'filterTimeFrom', 'filterTimeTo'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderAndStore);
+    });
 
     loadRecordings();
     setInterval(loadRecordings, 10000);
