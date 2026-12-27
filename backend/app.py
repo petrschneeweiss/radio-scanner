@@ -21,6 +21,7 @@ INBOX_DIR = RUN_DIR / "inbox"
 STATUS_DIR = RUN_DIR / "status"
 RECORDINGS_DIR = Path("/srv/radio-scanner/recordings")
 CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
+ENV_PATH = Path("/etc/radio-scanner/scanner.env")
 CERT_PATH = Path("/etc/radio-scanner/tls/fullchain.pem")
 REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 
@@ -47,6 +48,7 @@ class ScannerConfig(BaseModel):
     split_max_file_time: float = Field(3600.0, ge=10.0, le=86400.0)
     split_max_idle_time: float = Field(1.0, ge=0.1, le=60.0)
     split_tx_drop_shorter_than: float = Field(0.0, ge=0.0, le=300.0)
+    retention_hours: int = Field(720, ge=1, le=8760)  # 1 hour to 1 year
 
 
 class SanRequest(BaseModel):
@@ -103,6 +105,28 @@ def parse_conf(path: Path) -> dict:
     return data
 
 
+def read_retention_hours() -> int:
+    """Read RETENTION_HOURS from scanner.env, fallback to 720 (30 days)."""
+    if not ENV_PATH.exists():
+        return 720
+    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("RETENTION_HOURS="):
+            try:
+                return int(line.split("=", 1)[1].strip())
+            except ValueError:
+                pass
+    # Fallback: try RETENTION_DAYS and convert to hours
+    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("RETENTION_DAYS="):
+            try:
+                return int(line.split("=", 1)[1].strip()) * 24
+            except ValueError:
+                pass
+    return 720
+
+
 def normalize_san(part: str) -> str:
     # OpenSSL outputs IP as "IP Address:x"; our validation expects "IP:x".
     part = part.strip()
@@ -113,7 +137,9 @@ def normalize_san(part: str) -> str:
 
 @app.get("/api/config")
 def get_config():
-    return parse_conf(CONF_PATH)
+    data = parse_conf(CONF_PATH)
+    data["retention_hours"] = read_retention_hours()
+    return data
 
 
 def estimate_mp3_duration(path: Path, file_size: int) -> float:

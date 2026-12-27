@@ -35,6 +35,7 @@
       <label>Max file time (s) — maximum recording duration <input name="split_max_file_time" type="number" step="1" value="3600" min="10" max="86400" required></label>
       <label>Max idle time (s) — maximum silence before split <input name="split_max_idle_time" type="number" step="0.1" value="1.0" min="0.1" max="60" required></label>
       <label>Drop shorter than (s) — discard transmissions shorter than <input name="split_tx_drop_shorter_than" type="number" step="0.1" value="0.0" min="0" max="300" required></label>
+      <label>Keep recordings for (hours) — auto-delete after this duration <input name="retention_hours" type="number" step="1" value="720" min="1" max="8760" required></label>
       <div class="row">
         <button type="submit">Save and start recording</button>
         <button type="button" id="tuning-start">Listen while tuning (no recording)</button>
@@ -95,10 +96,14 @@
         split_min_file_time: parseNum(fd, 'split_min_file_time', false),
         split_max_file_time: parseNum(fd, 'split_max_file_time', false),
         split_max_idle_time: parseNum(fd, 'split_max_idle_time', false),
-        split_tx_drop_shorter_than: parseNum(fd, 'split_tx_drop_shorter_than', false)
+        split_tx_drop_shorter_than: parseNum(fd, 'split_tx_drop_shorter_than', false),
+        retention_hours: parseNum(fd, 'retention_hours', true)
       };
       if (Number.isNaN(cfg.freq_mhz) || Number.isNaN(cfg.squelch_threshold) || cfg.squelch_threshold > 0) {
         throw new Error('Check form values (squelch must be <= 0).');
+      }
+      if (!cfg.retention_hours || cfg.retention_hours < 1 || cfg.retention_hours > 8760) {
+        throw new Error('Retention hours must be between 1 and 8760.');
       }
       return cfg;
     }
