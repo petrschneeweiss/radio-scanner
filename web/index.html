@@ -35,6 +35,17 @@
     .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
     .rec-table audio { height: 30px; }
 
+    /* Period type navigation */
+    .period-type-nav { position: relative; display: inline-block; }
+    .period-type-label { display: inline-block; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.75rem; cursor: pointer; font-size: 0.85rem; color: #333; min-width: 80px; text-align: center; user-select: none; }
+    .period-type-label:hover { background: #e8e8e8; }
+    .period-type-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); min-width: 80px; margin-top: 4px; }
+    .period-type-dropdown.open { display: block; }
+    .period-type-dropdown-item { padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; }
+    .period-type-dropdown-item:last-child { border-bottom: none; }
+    .period-type-dropdown-item:hover { background: #e3f2fd; }
+    .period-type-dropdown-item.active { background: #1976d2; color: white; font-weight: bold; }
+
     /* Period navigation */
     .period-nav { position: relative; }
     .period-nav .period-label { display: inline-block; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.75rem; cursor: pointer; font-size: 0.85rem; color: #333; min-width: 200px; text-align: center; user-select: none; }
@@ -65,12 +76,10 @@
 
     <div class="filters">
       <label>Period
-        <select id="filterPeriod">
-          <option value="day">Day</option>
-          <option value="week">Week</option>
-          <option value="month">Month</option>
-          <option value="all" selected>All</option>
-        </select>
+        <div class="period-type-nav" id="periodTypeNav">
+          <span class="period-type-label" id="periodTypeLabel" tabindex="0">All ▾</span>
+          <div class="period-type-dropdown" id="periodTypeDropdown"></div>
+        </div>
       </label>
       <div class="period-nav" id="periodNav">
         <span class="period-label" id="periodLabel" tabindex="0">All recordings ▾</span>
@@ -343,13 +352,63 @@
       });
     });
 
-    // Period navigation handlers
-    document.getElementById('filterPeriod').addEventListener('change', (e) => {
-      currentPeriod = e.target.value;
-      periodAnchor = new Date();
-      updatePeriodLabel();
-      renderAndStore();
+    // Period type dropdown logic
+    const periodTypeLabel = document.getElementById('periodTypeLabel');
+    const periodTypeDropdown = document.getElementById('periodTypeDropdown');
+
+    function openPeriodTypeDropdown() {
+      const types = [
+        { value: 'day', label: 'Day' },
+        { value: 'week', label: 'Week' },
+        { value: 'month', label: 'Month' },
+        { value: 'all', label: 'All' }
+      ];
+      
+      let html = '';
+      types.forEach(t => {
+        const activeClass = t.value === currentPeriod ? ' active' : '';
+        html += '<div class="period-type-dropdown-item' + activeClass + '" data-value="' + t.value + '">' + t.label + '</div>';
+      });
+      
+      periodTypeDropdown.innerHTML = html;
+      periodTypeDropdown.classList.add('open');
+      
+      periodTypeDropdown.querySelectorAll('.period-type-dropdown-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+          const value = e.target.closest('.period-type-dropdown-item').dataset.value;
+          currentPeriod = value;
+          periodAnchor = new Date();
+          closePeriodTypeDropdown();
+          updatePeriodTypeLabel();
+          updatePeriodLabel();
+          renderAndStore();
+        });
+      });
+    }
+
+    function closePeriodTypeDropdown() {
+      periodTypeDropdown.classList.remove('open');
+    }
+
+    periodTypeLabel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (periodTypeDropdown.classList.contains('open')) {
+        closePeriodTypeDropdown();
+      } else {
+        openPeriodTypeDropdown();
+      }
     });
+
+    document.addEventListener('click', (e) => {
+      if (!periodTypeLabel.contains(e.target) && !periodTypeDropdown.contains(e.target)) {
+        closePeriodTypeDropdown();
+      }
+    });
+
+    function updatePeriodTypeLabel() {
+      const labels = { day: 'Day', week: 'Week', month: 'Month', all: 'All' };
+      periodTypeLabel.textContent = labels[currentPeriod] + ' \u25be';
+    }
 
     // Period dropdown logic
     const periodLabel = document.getElementById('periodLabel');
@@ -502,6 +561,7 @@
     }
 
     loadRecordings();
+    updatePeriodTypeLabel();
     updatePeriodLabel();
     setInterval(loadRecordings, 10000);
   </script>
