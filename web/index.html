@@ -38,10 +38,13 @@
     .period-nav .period-label:hover { background: #e8e8e8; }
     .period-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); max-height: 11rem; overflow-y: auto; min-width: 280px; margin-top: 4px; }
     .period-dropdown.open { display: block; }
-    .period-dropdown-item { padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; }
+    .period-dropdown-item { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; gap: 1rem; }
     .period-dropdown-item:last-child { border-bottom: none; }
     .period-dropdown-item:hover { background: #e3f2fd; }
     .period-dropdown-item.active { background: #1976d2; color: white; font-weight: bold; }
+    .period-count { display: inline-block; min-width: 1.5rem; text-align: right; font-size: 0.8rem; color: #666; }
+    .period-dropdown-item.active .period-count { color: rgba(255,255,255,0.9); }
+    .period-count-zero { color: #ccc; }
 
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
@@ -361,14 +364,36 @@
       return items;
     }
 
+    function countFilesInPeriod(period, anchor) {
+      if (period === 'all') return -1;
+      const { start, end } = getPeriodRange(period, anchor);
+      let count = 0;
+      for (const f of allFiles) {
+        const ts = parseTimestamp(f.name);
+        if (ts) {
+          const fileDate = new Date(ts.utcSeconds * 1000);
+          if (fileDate >= start && fileDate <= end) count++;
+        }
+      }
+      return count;
+    }
+
     function openPeriodDropdown() {
       const items = generatePeriodList(currentPeriod, periodAnchor);
       if (items.length === 0) return;
       
+      // Precompute counts for all periods
+      const counts = items.map(item => countFilesInPeriod(currentPeriod, item.anchor));
+      
       let html = '';
       items.forEach((item, idx) => {
         const activeClass = item.isActive ? ' active' : '';
-        html += '<div class="period-dropdown-item' + activeClass + '" data-idx="' + idx + '">' + escapeHtml(item.label) + '</div>';
+        const count = counts[idx];
+        const zeroClass = count === 0 ? ' period-count-zero' : '';
+        html += '<div class="period-dropdown-item' + activeClass + '" data-idx="' + idx + '">';
+        html += '<span>' + escapeHtml(item.label) + '</span>';
+        html += '<span class="period-count' + zeroClass + '" title="' + count + ' recordings">' + count + '</span>';
+        html += '</div>';
       });
       
       periodDropdown.innerHTML = html;
@@ -377,7 +402,8 @@
       // Attach click handlers
       periodDropdown.querySelectorAll('.period-dropdown-item').forEach(el => {
         el.addEventListener('click', (e) => {
-          const idx = parseInt(e.target.dataset.idx);
+          const item = e.target.closest('.period-dropdown-item');
+          const idx = parseInt(item.dataset.idx);
           const items = generatePeriodList(currentPeriod, periodAnchor);
           periodAnchor = items[idx].anchor;
           closePeriodDropdown();
