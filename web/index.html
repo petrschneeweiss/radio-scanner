@@ -16,6 +16,9 @@
     .filters input, .filters select { font-size: 0.85rem; padding: 0.25rem 0.4rem; border: 1px solid #ccc; border-radius: 4px; }
     .filters input[type="date"] { width: 9rem; }
     .filters select { width: 7rem; }
+    .time-input-wrapper { display: inline-flex; align-items: center; position: relative; }
+    .clear-time { position: absolute; right: 0.25rem; background: none; border: none; color: #999; cursor: pointer; padding: 0 0.25rem; font-size: 1rem; line-height: 1; }
+    .clear-time:hover { color: #333; }
 
     /* Recording table */
     .rec-table { width: 100%; border-collapse: collapse; }
@@ -74,10 +77,16 @@
         <div class="period-dropdown" id="periodDropdown"></div>
       </div>
       <label>Time from
-        <input type="time" id="filterTimeFrom" step="1">
+        <span class="time-input-wrapper">
+          <input type="time" id="filterTimeFrom" step="1">
+          <button class="clear-time" data-target="filterTimeFrom" title="Clear">&times;</button>
+        </span>
       </label>
       <label>Time to
-        <input type="time" id="filterTimeTo" step="1">
+        <span class="time-input-wrapper">
+          <input type="time" id="filterTimeTo" step="1">
+          <button class="clear-time" data-target="filterTimeTo" title="Clear">&times;</button>
+        </span>
       </label>
     </div>
 
@@ -323,6 +332,15 @@
     // Attach filter change handlers
     ['filterTimeFrom', 'filterTimeTo'].forEach(id => {
       document.getElementById(id).addEventListener('input', renderAndStore);
+    });
+
+    // Clear time buttons
+    document.querySelectorAll('.clear-time').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.target;
+        document.getElementById(targetId).value = '';
+        renderAndStore();
+      });
     });
 
     // Period navigation handlers
