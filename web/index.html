@@ -28,7 +28,7 @@
     .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
     .rec-table tr:last-child td { border-bottom: none; }
     .rec-table .col-player { width: 200px; }
-    .rec-table .col-duration { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; }
+    
     .rec-table .col-size { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; }
     .rec-table .col-time { width: 140px; white-space: nowrap; font-size: 0.85rem; color: #666; }
     .rec-table .col-filename { text-align: right; }
@@ -118,12 +118,7 @@
       return bytes + ' B';
     }
 
-    function formatDuration(seconds) {
-      if (!seconds || seconds <= 0) return '&mdash;';
-      const m = Math.floor(seconds / 60);
-      const s = Math.round(seconds % 60);
-      return m + ':' + String(s).padStart(2, '0');
-    }
+    
 
     let allFiles = [];
     let lastSignature = '';
@@ -228,7 +223,7 @@
         switch (sortCol) {
           case 'name': va = a.name; vb = b.name; return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
           case 'size': va = a.size; vb = b.size; break;
-          case 'duration': va = a.duration || 0; vb = b.duration || 0; break;
+          
           case 'time': default:
             const ta = parseTimestamp(a.name);
             const tb = parseTimestamp(b.name);
@@ -261,7 +256,7 @@
 
       let html = '<table class="rec-table"><thead><tr>';
       html += '<th class="col-player">Player</th>';
-      html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
+      
       html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
       html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
       html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
@@ -275,7 +270,7 @@
 
         html += '<tr>';
         html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-        html += '<td class="col-duration">' + formatDuration(f.duration) + '</td>';
+        
         html += '<td class="col-size">' + formatSize(f.size) + '</td>';
         html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
         html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
@@ -319,7 +314,7 @@
         }
         const data = await res.json();
         const files = Array.isArray(data.files) ? data.files : [];
-        const signature = files.map(f => f.name + ':' + f.size + ':' + (f.duration || 0)).join(',');
+        const signature = files.map(f => f.name + ':' + f.size).join(',');
         if (signature === lastSignature) return;
         lastSignature = signature;
         allFiles = files;
@@ -540,7 +535,7 @@
               
               html += '<tr>';
               html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-              html += '<td class="col-duration">' + formatDuration(f.duration) + '</td>';
+              
               html += '<td class="col-size">' + formatSize(f.size) + '</td>';
               html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
               html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
