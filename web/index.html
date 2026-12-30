@@ -176,7 +176,7 @@
         const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
 
         html += '<tr>';
-        html += '<td class="col-player"><audio controls preload="none" src="/recordings/' + encoded + '"></audio></td>';
+        html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
         html += '<td class="col-duration">' + formatDuration(f.duration) + '</td>';
         html += '<td class="col-size">' + formatSize(f.size) + '</td>';
         html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
