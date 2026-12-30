@@ -36,7 +36,7 @@
     .period-nav { position: relative; }
     .period-nav .period-label { display: inline-block; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.75rem; cursor: pointer; font-size: 0.85rem; color: #333; min-width: 200px; text-align: center; user-select: none; }
     .period-nav .period-label:hover { background: #e8e8e8; }
-    .period-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); max-height: 300px; overflow-y: auto; min-width: 280px; margin-top: 4px; }
+    .period-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); max-height: 11rem; overflow-y: auto; min-width: 280px; margin-top: 4px; }
     .period-dropdown.open { display: block; }
     .period-dropdown-item { padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; }
     .period-dropdown-item:last-child { border-bottom: none; }
@@ -336,16 +336,15 @@
 
     function generatePeriodList(period, anchor) {
       const items = [];
-      const base = new Date(anchor);
       
       if (period === 'all') {
         // No list for 'all' mode
         return items;
       }
       
-      // Generate 5 periods: current + 2 before + 2 after
-      for (let i = -2; i <= 2; i++) {
-        const itemAnchor = new Date(base);
+      // Generate 100 periods before and after (for scrolling)
+      for (let i = -100; i <= 100; i++) {
+        const itemAnchor = new Date(anchor);
         if (period === 'day') {
           itemAnchor.setDate(itemAnchor.getDate() + i);
         } else if (period === 'week') {
@@ -356,7 +355,7 @@
         
         const label = formatPeriodLabel(period, itemAnchor);
         const isActive = i === 0;
-        items.push({ label, anchor: new Date(itemAnchor), isActive });
+        items.push({ label, anchor: new Date(itemAnchor), isActive, offset: i });
       }
       
       return items;
