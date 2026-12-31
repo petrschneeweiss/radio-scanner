@@ -247,6 +247,71 @@ def download_recordings(req: DownloadRequest):
     )
 
 
+class DownloadRequest(BaseModel):
+    files: list[str] = Field(..., min_length=1)
+
+
+def sanitize_filename(name: str) -> str:
+    """Remove path separators and special characters."""
+    return re.sub(r'[/\\:*?"<>|]', '_', name)
+
+
+@app.post("/api/download")
+def download_recordings(req: DownloadRequest):
+    """Create a ZIP file from selected recordings (stored, no compression).
+    
+    Filename format: recordings_<start>-<end>_<count>.zip
+    where start/end are timestamps extracted from the recording filenames.
+    """
+    if not req.files:
+        raise HTTPException(status_code=400, detail="No files selected")
+    
+    # Validate files and extract timestamps
+    valid_files = []
+    timestamps = []
+    
+    for name in req.files:
+        safe_name = sanitize_filename(name)
+        file_path = RECORDINGS_DIR / safe_name
+        if not file_path.is_file():
+            raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
+        valid_files.append(safe_name)
+        
+        # Extract timestamp from filename (format: LKVY_YYYYMMDD_HHMMSS.mp3)
+        m = re.search(r'_(\d{8})_(\d{6})', safe_name)
+        if m:
+            dt_str = m.group(1) + m.group(2)
+            try:
+                dt = datetime.strptime(dt_str, "%Y%m%d%H%M%S")
+                timestamps.append(dt)
+            except ValueError:
+                pass
+    
+    # Generate filename: recordings_<start>-<end>_<count>.zip
+    if timestamps:
+        start = min(timestamps).strftime("%Y%m%d_%H%M%S")
+        end = max(timestamps).strftime("%Y%m%d_%H%M%S")
+        count = len(valid_files)
+        zip_filename = f"recordings_{start}-{end}_{count}.zip"
+    else:
+        zip_filename = f"recordings_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}_{len(valid_files)}.zip"
+    
+    # Create ZIP in memory (stored, no compression)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as zf:
+        for name in valid_files:
+            file_path = RECORDINGS_DIR / name
+            zf.write(file_path, name)
+    
+    buffer.seek(0)
+    
+    return StreamingResponse(
+        buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{zip_filename}"'}
+    )
+
+
 @app.get("/api/recordings")
 def list_recordings():
     if not RECORDINGS_DIR.is_dir():
