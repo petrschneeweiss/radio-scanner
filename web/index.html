@@ -31,6 +31,8 @@
     .rec-table .col-size { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; padding-right: 1.5rem; }
     .rec-table .col-time { width: 140px; white-space: nowrap; font-size: 0.85rem; color: #666; padding-left: 1.5rem; }
     .rec-table .col-filename { text-align: right; }
+    .rec-table .col-select { width: 40px; text-align: center; }
+    .rec-table .col-select input[type="checkbox"] { cursor: pointer; }
     .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
     .rec-table audio { height: 30px; }
 
@@ -259,6 +261,7 @@
       html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
       html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
       html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
+      html += '<th class="col-select"><input type="checkbox" id="selectAll" title="Select all"></th>';
       html += '</tr></thead><tbody>';
 
       for (const f of filesToShow) {
@@ -273,6 +276,7 @@
         html += '<td class="col-size">' + formatSize(f.size) + '</td>';
         html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
         html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
+        html += '<td class="col-select"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
         html += '</tr>';
       }
 
@@ -538,6 +542,7 @@
               html += '<td class="col-size">' + formatSize(f.size) + '</td>';
               html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
               html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
+        html += '<td class="col-select"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
               html += '</tr>';
             }
             tbody.insertAdjacentHTML('beforeend', html);
