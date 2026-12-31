@@ -616,11 +616,10 @@
       btn.textContent = 'Preparing...';
       
       try {
-        const periodLabel = formatPeriodLabel(currentPeriod, periodAnchor);
         const res = await fetch('/api/download', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ files, period_label: periodLabel })
+          body: JSON.stringify({ files })
         });
         
         if (!res.ok) {

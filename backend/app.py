@@ -203,52 +203,6 @@ def estimate_mp3_duration(path: Path, file_size: int) -> float:
 
 class DownloadRequest(BaseModel):
     files: list[str] = Field(..., min_length=1)
-    period_label: str = Field("", max_length=100)
-
-
-def sanitize_filename(name: str) -> str:
-    """Remove path separators and special characters."""
-    return re.sub(r'[/\\:*?"<>|]', '_', name)
-
-
-@app.post("/api/download")
-def download_recordings(req: DownloadRequest):
-    """Create a ZIP file from selected recordings (stored, no compression)."""
-    if not req.files:
-        raise HTTPException(status_code=400, detail="No files selected")
-    
-    # Validate files exist and are in recordings directory
-    valid_files = []
-    for name in req.files:
-        # Sanitize to prevent path traversal
-        safe_name = sanitize_filename(name)
-        file_path = RECORDINGS_DIR / safe_name
-        if not file_path.is_file():
-            raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
-        valid_files.append(safe_name)
-    
-    # Generate period label for filename
-    period = req.period_label or datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-    zip_filename = f"recordings_{period}.zip"
-    
-    # Create ZIP in memory (streaming)
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as zf:
-        for name in valid_files:
-            file_path = RECORDINGS_DIR / name
-            zf.write(file_path, name)
-    
-    buffer.seek(0)
-    
-    return StreamingResponse(
-        buffer,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{zip_filename}"'}
-    )
-
-
-class DownloadRequest(BaseModel):
-    files: list[str] = Field(..., min_length=1)
 
 
 def sanitize_filename(name: str) -> str:
@@ -294,7 +248,8 @@ def download_recordings(req: DownloadRequest):
         count = len(valid_files)
         zip_filename = f"recordings_{start}-{end}_{count}.zip"
     else:
-        zip_filename = f"recordings_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}_{len(valid_files)}.zip"
+        fallback_ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        zip_filename = f"recordings_{fallback_ts}_{len(valid_files)}.zip"
     
     # Create ZIP in memory (stored, no compression)
     buffer = io.BytesIO()
