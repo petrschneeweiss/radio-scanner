@@ -28,8 +28,8 @@
     .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
     .rec-table tr:last-child td { border-bottom: none; }
     .rec-table .col-player { width: 200px; }
-    .rec-table .col-size { width: 70px; text-align: right; white-space: nowrap; font-size: 0.85rem; color: #444; padding-right: 1.5rem; }
-    .rec-table .col-time { width: 140px; white-space: nowrap; font-size: 0.85rem; color: #666; padding-left: 1.5rem; }
+    .rec-table .col-size { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+    .rec-table .col-time { width: 140px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
     .rec-table .col-filename { text-align: right; }
     .rec-table .col-select { width: 40px; text-align: center; }
     .rec-table .col-select input[type="checkbox"] { cursor: pointer; }
@@ -64,10 +64,13 @@
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
     .count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
-    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; vertical-align: middle; }
+    .download-row { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
+    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; }
     #downloadBtn:disabled { background: #f5f5f5; color: #999; cursor: not-allowed; }
     #downloadBtn:not(:disabled) { background: #4CAF50; color: white; border-color: #45a049; }
     #downloadBtn:not(:disabled):hover { background: #45a049; }
+    
+    
   </style>
 </head>
 <body>
@@ -102,6 +105,8 @@
           <button class="clear-time" data-target="filterTimeTo" title="Clear">&times;</button>
         </span>
       </label>
+    </div>
+    <div class="download-row">
       <button id="downloadBtn" disabled>Download</button>
     </div>
 
