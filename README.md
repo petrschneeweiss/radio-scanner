@@ -56,7 +56,10 @@ radio-scanner/
 │   └── requirements.txt
 └── web/
     ├── index.html              # recordings browser
+    ├── style.css               # CSS styles
+    ├── scripts.js              # JS scripts
     └── settings.html           # configuration & tuning UI
+
 ```
 
 ## Deployed Layout on RPi
@@ -86,6 +89,8 @@ radio-scanner/
 ├── web/                        # static HTML files served by nginx
 │   ├── index.html
 │   └── settings.html
+|   ├── style.css               # CSS styles
+|   ├── scripts.js              # JS scripts
 └── recordings/                 # MP3 output directory
 
 /run/radio-scanner/             # runtime (tmpfs, cleared on reboot)
