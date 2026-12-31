@@ -603,6 +603,56 @@
       label.textContent = formatPeriodLabel(currentPeriod, periodAnchor) + ' \u25be';
     }
 
+    // Download selected files as ZIP
+    async function downloadSelected() {
+      const checkboxes = document.querySelectorAll('.file-checkbox:checked');
+      const files = Array.from(checkboxes).map(cb => cb.dataset.file);
+      
+      if (files.length === 0) return;
+      
+      const btn = document.getElementById('downloadBtn');
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Preparing...';
+      
+      try {
+        const periodLabel = formatPeriodLabel(currentPeriod, periodAnchor);
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files, period_label: periodLabel })
+        });
+        
+        if (!res.ok) {
+          throw new Error(`Download failed: ${res.status}`);
+        }
+        
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        
+        // Extract filename from Content-Disposition header
+        const disposition = res.headers.get('Content-Disposition');
+        const match = disposition && disposition.match(/filename="([^"]+)"/);
+        a.download = match ? match[1] : 'recordings.zip';
+        
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+      } catch (err) {
+        alert('Download failed: ' + err.message);
+      } finally {
+        btn.textContent = originalText;
+        updateDownloadButton();
+      }
+    }
+
+    // Attach download handler
+    document.getElementById('downloadBtn').addEventListener('click', downloadSelected);
+
     loadRecordings();
     updatePeriodTypeLabel();
     updatePeriodLabel();

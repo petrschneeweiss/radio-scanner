@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -6,10 +7,13 @@ import socket
 import stat
 import subprocess
 import time
+import zipfile
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 # API does not run with root privileges. Requests are written to the inbox
@@ -195,6 +199,52 @@ def estimate_mp3_duration(path: Path, file_size: int) -> float:
             break
 
     return 0.0
+
+
+class DownloadRequest(BaseModel):
+    files: list[str] = Field(..., min_length=1)
+    period_label: str = Field("", max_length=100)
+
+
+def sanitize_filename(name: str) -> str:
+    """Remove path separators and special characters."""
+    return re.sub(r'[/\\:*?"<>|]', '_', name)
+
+
+@app.post("/api/download")
+def download_recordings(req: DownloadRequest):
+    """Create a ZIP file from selected recordings (stored, no compression)."""
+    if not req.files:
+        raise HTTPException(status_code=400, detail="No files selected")
+    
+    # Validate files exist and are in recordings directory
+    valid_files = []
+    for name in req.files:
+        # Sanitize to prevent path traversal
+        safe_name = sanitize_filename(name)
+        file_path = RECORDINGS_DIR / safe_name
+        if not file_path.is_file():
+            raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
+        valid_files.append(safe_name)
+    
+    # Generate period label for filename
+    period = req.period_label or datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    zip_filename = f"recordings_{period}.zip"
+    
+    # Create ZIP in memory (streaming)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as zf:
+        for name in valid_files:
+            file_path = RECORDINGS_DIR / name
+            zf.write(file_path, name)
+    
+    buffer.seek(0)
+    
+    return StreamingResponse(
+        buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{zip_filename}"'}
+    )
 
 
 @app.get("/api/recordings")
