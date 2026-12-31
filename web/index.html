@@ -31,8 +31,8 @@
     .rec-table .col-size { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
     .rec-table .col-time { width: 140px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
     .rec-table .col-filename { text-align: right; }
-    .rec-table .col-select { width: 40px; text-align: center; }
-    .rec-table .col-select input[type="checkbox"] { cursor: pointer; }
+    .rec-table .col-check { width: 30px; text-align: center; }
+    .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
     .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
     .rec-table audio { height: 30px; }
 
@@ -64,7 +64,7 @@
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
     .count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
-    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; margin-left: auto; }
+    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; }
     #downloadBtn:disabled { background: #f5f5f5; color: #999; cursor: not-allowed; }
     #downloadBtn:not(:disabled) { background: #4CAF50; color: white; border-color: #45a049; }
     #downloadBtn:not(:disabled):hover { background: #45a049; }
@@ -83,8 +83,9 @@
     <legend>Recordings</legend>
 
     <div class="filters">
+      <button id="downloadBtn" disabled>Download</button>
       <label>Period
-        <div class="period-type-nav" id="periodTypeNav">
+        <div class="period-type-nav" id="periodTypeNav" style="margin-left: auto;">
           <span class="period-type-label" id="periodTypeLabel" tabindex="0">All ▾</span>
           <div class="period-type-dropdown" id="periodTypeDropdown"></div>
         </div>
@@ -105,7 +106,6 @@
           <button class="clear-time" data-target="filterTimeTo" title="Clear">&times;</button>
         </span>
       </label>
-      <button id="downloadBtn" disabled>Download</button>
     </div>
 
     <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
@@ -267,12 +267,11 @@
       const arrow = (col) => sortCol === col ? (sortAsc ? ' <span class="arrow">&#9650;</span>' : ' <span class="arrow">&#9660;</span>') : '';
 
       let html = '<table class="rec-table"><thead><tr>';
+      html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
       html += '<th class="col-player">Player</th>';
-      
       html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
       html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
       html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
-      html += '<th class="col-select"><input type="checkbox" id="selectAll" title="Select all"></th>';
       html += '</tr></thead><tbody>';
 
       for (const f of filesToShow) {
@@ -282,12 +281,11 @@
         const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
 
         html += '<tr>';
+        html += '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
         html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-        
         html += '<td class="col-size">' + formatSize(f.size) + '</td>';
         html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
         html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
-        html += '<td class="col-select"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
         html += '</tr>';
       }
 
@@ -581,12 +579,11 @@
               const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
               
               html += '<tr>';
+              html += '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
               html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-              
               html += '<td class="col-size">' + formatSize(f.size) + '</td>';
               html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
               html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
-        html += '<td class="col-select"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
               html += '</tr>';
             }
             tbody.insertAdjacentHTML('beforeend', html);
