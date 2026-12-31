@@ -1,0 +1,85 @@
+/* Shared styles for index.html and settings.html.
+   Page-specific rules are scoped by the class on <body>. */
+
+/* ===== Common ===== */
+body { font-family: system-ui, sans-serif; margin: 2rem auto; padding: 0 1rem; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+fieldset { margin-bottom: 1.5rem; padding: 1rem; }
+legend { font-weight: bold; }
+
+/* ===== Recordings page (index.html) ===== */
+.page-index { min-width: 960px; max-width: 1200px; }
+.page-index fieldset { margin: 0 0 1.5rem 0; }
+
+/* Filter bar */
+.filters { display: flex; gap: 0.75rem; flex-wrap: nowrap; margin-bottom: 1rem; align-items: center; overflow: visible; }
+.filters label { font-size: 0.85rem; color: #444; display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.filters input, .filters select { font-size: 0.85rem; padding: 0.25rem 0.4rem; border: 1px solid #ccc; border-radius: 4px; }
+.filters input[type="date"] { width: 9rem; }
+.filters input[type="time"] { width: 10rem; text-align: center; }
+.filters input[type="time"]::-webkit-datetime-edit { font-size: 0.85rem; }
+.filters input[type="time"]::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+.filters input[type="time"]::-webkit-calendar-picker-indicator { margin-left: 0.25rem; }
+.filters select { width: 7rem; }
+.time-input-wrapper { display: inline-flex; align-items: stretch; }
+.clear-time { background: #e8e8e8; border: 1px solid #ccc; border-left: none; border-radius: 0 4px 4px 0; color: #333; cursor: pointer; padding: 0.25rem 0.5rem; font-size: 0.85rem; line-height: 1; }
+.clear-time:hover { background: #d0d0d0; color: #000; }
+
+/* Recording table */
+.rec-table { width: 100%; border-collapse: collapse; }
+.rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
+.rec-table th:hover { color: #111; }
+.rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
+.rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
+.rec-table tr:last-child td { border-bottom: none; }
+.rec-table .col-player { width: 200px; }
+.rec-table .col-size { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+.rec-table .col-time { width: 140px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
+.rec-table .col-filename { text-align: right; }
+.rec-table .col-check { width: 30px; text-align: center; }
+.rec-table .col-check input[type="checkbox"] { cursor: pointer; }
+.rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.rec-table audio { height: 30px; }
+
+/* Period type navigation */
+.period-type-nav { position: relative; display: inline-block; }
+.period-type-label { display: inline-block; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.5rem; cursor: pointer; font-size: 0.85rem; color: #333; min-width: 60px; text-align: center; user-select: none; }
+.period-type-label:hover { background: #e8e8e8; }
+.period-type-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 100%; margin-top: 4px; }
+.period-type-dropdown.open { display: block; }
+.period-type-dropdown-item { padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; }
+.period-type-dropdown-item:last-child { border-bottom: none; }
+.period-type-dropdown-item:hover { background: #e3f2fd; }
+.period-type-dropdown-item.active { background: #1976d2; color: white; font-weight: bold; }
+
+/* Period navigation */
+.period-nav { position: relative; display: inline-block; }
+.period-nav .period-label { display: inline-block; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.75rem; cursor: pointer; font-size: 0.85rem; color: #333; min-width: 200px; text-align: center; user-select: none; }
+.period-nav .period-label:hover { background: #e8e8e8; }
+.period-dropdown { display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: white; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); max-height: 11rem; overflow-y: auto; width: 100%; min-width: 200px; margin-top: 4px; }
+.period-dropdown.open { display: block; }
+.period-dropdown-item { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.75rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; border-bottom: 1px solid #f0f0f0; gap: 1rem; }
+.period-dropdown-item:last-child { border-bottom: none; }
+.period-dropdown-item:hover { background: #e3f2fd; }
+.period-dropdown-item.active { background: #1976d2; color: white; font-weight: bold; }
+.period-count { display: inline-block; min-width: 1.5rem; text-align: right; font-size: 0.8rem; color: #666; }
+.period-dropdown-item.active .period-count { color: rgba(255,255,255,0.9); }
+.period-count-zero { color: #ccc; }
+
+.empty { color: #666; padding: 2rem 0; }
+.error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
+.count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
+#downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; }
+#downloadBtn:disabled { background: #f5f5f5; color: #999; cursor: not-allowed; }
+#downloadBtn:not(:disabled) { background: #4CAF50; color: white; border-color: #45a049; }
+#downloadBtn:not(:disabled):hover { background: #45a049; }
+.download-row { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
+
+/* ===== Settings page (settings.html) ===== */
+.page-settings { max-width: 720px; }
+.page-settings label { display: block; margin-top: 0.75rem; }
+.page-settings input, .page-settings textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+.row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+#status { margin-top: 1rem; white-space: pre-wrap; font-family: monospace; padding: 0.75rem; border-radius: 4px; display: none; user-select: text; -webkit-user-select: text; }
+#status.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+#status.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
