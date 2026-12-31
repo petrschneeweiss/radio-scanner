@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 # API does not run with root privileges. Requests are written to the inbox
@@ -212,10 +212,11 @@ def sanitize_filename(name: str) -> str:
 
 @app.post("/api/download")
 def download_recordings(req: DownloadRequest):
-    """Create a ZIP file from selected recordings (stored, no compression).
-    
-    Filename format: recordings_<start>-<end>_<count>.zip
-    where start/end are timestamps extracted from the recording filenames.
+    """Return a single MP3 directly, or a ZIP archive of selected recordings.
+
+    Single file: returned as-is with its original filename.
+    Multiple files: ZIP stored (no compression), filename format:
+        recordings_<start_date>-<end_date>_<count>.zip
     """
     if not req.files:
         raise HTTPException(status_code=400, detail="No files selected")
@@ -230,25 +231,33 @@ def download_recordings(req: DownloadRequest):
         if not file_path.is_file():
             raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
         valid_files.append(safe_name)
-        
-        # Extract timestamp from filename (format: LKVY_YYYYMMDD_HHMMSS.mp3)
-        m = re.search(r'_(\d{8})_(\d{6})', safe_name)
+
+        # Extract date from filename (format: LKVY_YYYYMMDD_HHMMSS.mp3)
+        m = re.search(r'_(\d{8})_\d{6}', safe_name)
         if m:
-            dt_str = m.group(1) + m.group(2)
             try:
-                dt = datetime.strptime(dt_str, "%Y%m%d%H%M%S")
+                dt = datetime.strptime(m.group(1), "%Y%m%d")
                 timestamps.append(dt)
             except ValueError:
                 pass
-    
-    # Generate filename: recordings_<start>-<end>_<count>.zip
+
+    # Single file: return directly without zipping
+    if len(valid_files) == 1:
+        file_path = RECORDINGS_DIR / valid_files[0]
+        return FileResponse(
+            path=file_path,
+            media_type="audio/mpeg",
+            filename=valid_files[0],
+        )
+
+    # Multiple files: create ZIP with date-only range
     if timestamps:
-        start = min(timestamps).strftime("%Y%m%d_%H%M%S")
-        end = max(timestamps).strftime("%Y%m%d_%H%M%S")
+        start = min(timestamps).strftime("%Y%m%d")
+        end = max(timestamps).strftime("%Y%m%d")
         count = len(valid_files)
         zip_filename = f"recordings_{start}-{end}_{count}.zip"
     else:
-        fallback_ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        fallback_ts = datetime.utcnow().strftime("%Y%m%d")
         zip_filename = f"recordings_{fallback_ts}_{len(valid_files)}.zip"
     
     # Create ZIP in memory (stored, no compression)
