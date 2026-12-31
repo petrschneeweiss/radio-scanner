@@ -418,6 +418,10 @@
           const value = e.target.closest('.period-type-dropdown-item').dataset.value;
           currentPeriod = value;
           periodAnchor = new Date();
+          if (value !== 'all') {
+            const range = getPeriodRange(value, periodAnchor);
+            periodAnchor = range.start;
+          }
           closePeriodTypeDropdown();
           updatePeriodTypeLabel();
           updatePeriodLabel();
@@ -456,6 +460,7 @@
 
     function generatePeriodList(period, anchor) {
       const items = [];
+      const seen = new Set();
       
       if (period === 'all') {
         // No list for 'all' mode
@@ -470,10 +475,15 @@
         } else if (period === 'week') {
           itemAnchor.setDate(itemAnchor.getDate() + (i * 7));
         } else if (period === 'month') {
-          itemAnchor.setMonth(itemAnchor.getMonth() + i);
+          // Use year/month arithmetic to avoid setMonth overflow
+          const y = anchor.getFullYear();
+          const m = anchor.getMonth() + i;
+          itemAnchor.setFullYear(y + Math.floor(m / 12), m % 12, 1);
         }
         
         const label = formatPeriodLabel(period, itemAnchor);
+        if (seen.has(label)) continue;
+        seen.add(label);
         const isActive = i === 0;
         items.push({ label, anchor: new Date(itemAnchor), isActive, offset: i });
       }
