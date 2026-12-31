@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Radio Scanner</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+    body { font-family: system-ui, sans-serif; min-width: 960px; max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
     fieldset { margin-bottom: 1.5rem; padding: 1rem; max-width: 1100px; }
     legend { font-weight: bold; }
 
     /* Filter bar */
-    .filters { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; align-items: center; }
+    .filters { display: flex; gap: 0.75rem; flex-wrap: nowrap; margin-bottom: 1rem; align-items: center; overflow: visible; }
     .filters label { font-size: 0.85rem; color: #444; }
     .filters input, .filters select { font-size: 0.85rem; padding: 0.25rem 0.4rem; border: 1px solid #ccc; border-radius: 4px; }
     .filters input[type="date"] { width: 9rem; }
@@ -108,8 +108,8 @@
       <button id="downloadBtn" disabled>Download</button>
     </div>
 
-    <div class="count" id="countInfo"></div>
-    <div class="download-row">
+    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+      <span class="count" id="countInfo"></span>
       <span class="count" id="selectedInfo">Selected 0 files</span>
     </div>
     <main id="content">Loading&hellip;</main>
