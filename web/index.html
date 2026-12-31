@@ -64,10 +64,11 @@
     .empty { color: #666; padding: 2rem 0; }
     .error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.75rem 1rem; border-radius: 4px; }
     .count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
-    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; }
+    #downloadBtn { padding: 0.3rem 0.75rem; background: #e8e8e8; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 0.85rem; color: #333; white-space: nowrap; display: inline-flex; align-items: center; margin-left: auto; }
     #downloadBtn:disabled { background: #f5f5f5; color: #999; cursor: not-allowed; }
     #downloadBtn:not(:disabled) { background: #4CAF50; color: white; border-color: #45a049; }
     #downloadBtn:not(:disabled):hover { background: #45a049; }
+    .download-row { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
     
     
   </style>
@@ -108,7 +109,9 @@
     </div>
 
     <div class="count" id="countInfo"></div>
-    <div class="count" id="selectedInfo"></div>
+    <div class="download-row">
+      <span class="count" id="selectedInfo">Selected 0 files</span>
+    </div>
     <main id="content">Loading&hellip;</main>
   </fieldset>
 
@@ -344,7 +347,7 @@
         btn.disabled = checked === 0;
       }
       if (selectedInfo) {
-        selectedInfo.textContent = checked > 0 ? 'Selected ' + checked + ' file' + (checked === 1 ? '' : 's') : '';
+        selectedInfo.textContent = 'Selected ' + checked + ' file' + (checked === 1 ? '' : 's');
       }
     }
 
