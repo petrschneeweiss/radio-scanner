@@ -26,33 +26,23 @@ legend { font-weight: bold; }
 .clear-time:hover { background: #d0d0d0; color: #000; }
 
 /* Recording table */
-.rec-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.rec-table th, .rec-table td { overflow: hidden; }
-.rec-table .col-check { width: 30px; text-align: center; }
-.rec-table .col-player { width: 220px; }
-.rec-table .col-duration { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-time { width: 160px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
-.rec-table .col-size { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-filename { text-align: right; }
-.rec-table audio { width: 100%; min-width: 200px; }
+.rec-table { width: 100%; border-collapse: collapse; }
+.rec-table thead, .rec-table tbody { display: block; width: 100%; }
+.rec-table tr { display: grid; grid-template-columns: 30px 220px 80px 160px 80px 1fr; width: 100%; align-items: center; }
+.rec-table th, .rec-table td { display: block; padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
 .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
-.rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
 .rec-table tr:last-child td { border-bottom: none; }
-.rec-table .col-player { width: 200px; }
-.rec-table .col-duration { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-size { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-time { width: 140px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
-.rec-table .col-filename { text-align: right; }
-.rec-table .col-check { width: 30px; text-align: center; }
+.rec-table .col-check { text-align: center; }
 .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
-.rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.rec-table .col-filename .dl-link { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; cursor: pointer; }
+.rec-table .col-duration { text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+.rec-table .col-time { text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
+.rec-table .col-size { text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+.rec-table .col-filename { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-table .col-filename .dl-link { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; cursor: pointer; }
 .rec-table .col-filename .dl-link:hover { text-decoration: underline; color: #0066cc; }
-/* Hide the time readouts in the native audio controls (WebKit/Blink).
-   The player keeps play/pause and the progress bar, but no time labels,
-   which avoids slow metadata loading for the duration display. */
+.rec-table audio { width: 100%; height: 30px; }
 .rec-table audio::-webkit-media-controls-current-time-display,
 .rec-table audio::-webkit-media-controls-time-remaining-display { display: none; }
 .rec-table tr.spacer-row { padding: 0; border: none; }
