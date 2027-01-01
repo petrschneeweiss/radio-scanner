@@ -194,8 +194,8 @@ function initRecordingsPage() {
     const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
     const checked = selectedFiles.has(f.name) ? ' checked' : '';
 
-    const durationSec = f.duration ? Math.round(f.duration) : 0;
-    const durationHtml = f.duration ? durationSec + ' s' : '';
+    const durationSec = f.duration && f.duration > 0 ? Math.round(f.duration) + ' s' : '';
+    const durationHtml = escapeHtml(durationSec);
 
     return '<tr>' +
       '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +
@@ -266,7 +266,14 @@ function initRecordingsPage() {
 
   function buildTableHeader() {
     const arrow = (col) => sortCol === col ? (sortAsc ? ' <span class="arrow">&#9650;</span>' : ' <span class="arrow">&#9660;</span>') : '';
-    let html = '<table class="rec-table"><thead><tr>';
+    let html = '<table class="rec-table"><colgroup>' +
+      '<col style="width:30px">' +
+      '<col style="width:220px">' +
+      '<col style="width:80px">' +
+      '<col style="width:160px">' +
+      '<col style="width:80px">' +
+      '<col style="min-width:200px">' +
+      '</colgroup><thead><tr>';
     html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
     html += '<th class="col-player">Player</th>';
     html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
