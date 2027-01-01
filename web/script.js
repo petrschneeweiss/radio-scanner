@@ -196,7 +196,6 @@ function initRecordingsPage() {
 
     const durationSec = f.duration && f.duration > 0 ? Math.round(f.duration) + ' s' : '—';
     const durationHtml = escapeHtml(durationSec);
-    console.log('[DEBUG] Row:', f.name, 'duration:', f.duration, 'display:', durationSec);
 
     return '<tr>' +
       '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +

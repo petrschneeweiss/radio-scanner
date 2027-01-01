@@ -156,16 +156,12 @@ def calculate_duration(name: str, mtime: int) -> float:
     """
     m = re.search(r'_(\d{8})_(\d{6})', name)
     if not m:
-        print(f"[DEBUG] No timestamp match in {name}")
         return 0.0
     try:
         start_dt = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
         start_ts = calendar.timegm(start_dt.timetuple())
-        duration = mtime - start_ts
-        print(f"[DEBUG] {name}: start_ts={start_ts}, mtime={mtime}, duration={duration}")
-        return max(0.0, round(duration, 1))
-    except ValueError as e:
-        print(f"[DEBUG] ValueError parsing {name}: {e}")
+        return max(0.0, round(mtime - start_ts, 1))
+    except ValueError:
         return 0.0
 
 

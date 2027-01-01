@@ -26,7 +26,8 @@ legend { font-weight: bold; }
 .clear-time:hover { background: #d0d0d0; color: #000; }
 
 /* Recording table */
-.rec-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rec-table { width: 100%; border-collapse: collapse; }
+.rec-table thead, .rec-table tbody { display: table; width: 100%; table-layout: fixed; }
 .rec-table col.col-check { width: 30px; }
 .rec-table col.col-player { width: 220px; }
 .rec-table col.col-duration { width: 80px; }
