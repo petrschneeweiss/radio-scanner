@@ -266,14 +266,7 @@ function initRecordingsPage() {
 
   function buildTableHeader() {
     const arrow = (col) => sortCol === col ? (sortAsc ? ' <span class="arrow">&#9650;</span>' : ' <span class="arrow">&#9660;</span>') : '';
-    let html = '<table class="rec-table"><colgroup>' +
-      '<col class="col-check">' +
-      '<col class="col-player">' +
-      '<col class="col-duration">' +
-      '<col class="col-time">' +
-      '<col class="col-size">' +
-      '<col class="col-filename">' +
-      '</colgroup><thead><tr>';
+    let html = '<table class="rec-table"><thead><tr>';
     html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
     html += '<th class="col-player">Player</th>';
     html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
