@@ -20,6 +20,8 @@ function initRecordingsPage() {
 
 
   let allFiles = [];
+  let enrichedFiles = []; // Files with pre-parsed timestamps
+  let periodCounts = { day: {}, week: {}, month: {} }; // Precomputed period counts
   let lastSignature = '';
   let sortCol = 'mtime';
   let sortAsc = false;
@@ -27,6 +29,7 @@ function initRecordingsPage() {
   let periodAnchor = new Date(); // Reference date for period navigation
   let displayedCount = 0;
   const BATCH_SIZE = 100;
+  const MAX_DOM_ROWS = 500; // Virtual scrolling: max rows in DOM
 
   function parseTimestamp(name) {
     const m = name.match(/_(\d{8})_(\d{6})/);
@@ -41,6 +44,45 @@ function initRecordingsPage() {
       displayDate: dt.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }),
       displayTime: dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }),
     };
+  }
+
+  function getWeekStart(date) {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = day === 0 ? 6 : day - 1; // Monday = 0
+    d.setDate(d.getDate() - diff);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  function precomputeMetadata(files) {
+    // Parse timestamps once and enrich file objects
+    enrichedFiles = files.map(f => {
+      const ts = parseTimestamp(f.name);
+      return { ...f, ts };
+    });
+
+    // Precompute period counts for O(1) lookup
+    periodCounts = { day: {}, week: {}, month: {} };
+    
+    for (const f of enrichedFiles) {
+      if (!f.ts) continue;
+      
+      const fileDate = new Date(f.ts.utcSeconds * 1000);
+      
+      // Day bucket: YYYYMMDD
+      const dayKey = f.ts.date;
+      periodCounts.day[dayKey] = (periodCounts.day[dayKey] || 0) + 1;
+      
+      // Week bucket: YYYYMMDD of Monday
+      const weekStart = getWeekStart(fileDate);
+      const weekKey = weekStart.toISOString().split('T')[0].replace(/-/g, '');
+      periodCounts.week[weekKey] = (periodCounts.week[weekKey] || 0) + 1;
+      
+      // Month bucket: YYYYMM
+      const monthKey = f.ts.date.slice(0, 6);
+      periodCounts.month[monthKey] = (periodCounts.month[monthKey] || 0) + 1;
+    }
   }
 
   function getPeriodRange(period, anchor) {
@@ -93,7 +135,7 @@ function initRecordingsPage() {
     }
 
     return files.filter(f => {
-      const ts = parseTimestamp(f.name);
+      const ts = f.ts; // Use precomputed timestamp
 
       // Period filter
       if (periodStart && periodEnd && ts) {
@@ -124,15 +166,49 @@ function initRecordingsPage() {
         case 'size': va = a.size; vb = b.size; break;
 
         case 'time': default:
-          const ta = parseTimestamp(a.name);
-          const tb = parseTimestamp(b.name);
-          va = ta ? ta.utcSeconds : (a.mtime || 0);
-          vb = tb ? tb.utcSeconds : (b.mtime || 0);
+          // Use precomputed timestamps
+          va = a.ts ? a.ts.utcSeconds : (a.mtime || 0);
+          vb = b.ts ? b.ts.utcSeconds : (b.mtime || 0);
           break;
       }
       return sortAsc ? va - vb : vb - va;
     });
     return sorted;
+  }
+
+  function renderRow(f) {
+    const encoded = encodeURIComponent(f.name);
+    const safeName = escapeHtml(f.name);
+    const ts = f.ts;
+    const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
+
+    return '<tr>' +
+      '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>' +
+      '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>' +
+      '<td class="col-size">' + formatSize(f.size) + '</td>' +
+      '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
+      '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>' +
+      '</tr>';
+  }
+
+  function attachCheckboxHandlers() {
+    const selectAll = document.getElementById('selectAll');
+    const checkboxes = document.querySelectorAll('.file-checkbox');
+
+    if (selectAll && checkboxes.length > 0) {
+      selectAll.addEventListener('change', () => {
+        checkboxes.forEach(cb => cb.checked = selectAll.checked);
+        updateDownloadButton();
+      });
+
+      checkboxes.forEach(cb => {
+        cb.addEventListener('change', () => {
+          const allChecked = Array.from(checkboxes).every(c => c.checked);
+          selectAll.checked = allChecked;
+          updateDownloadButton();
+        });
+      });
+    }
   }
 
   function renderTable(files) {
@@ -145,8 +221,8 @@ function initRecordingsPage() {
       return;
     }
 
-    // Lazy loading: show only BATCH_SIZE items initially
-    const filesToShow = files.slice(0, BATCH_SIZE);
+    // Virtual scrolling: show only MAX_DOM_ROWS items initially
+    const filesToShow = files.slice(0, Math.min(BATCH_SIZE, MAX_DOM_ROWS));
     displayedCount = filesToShow.length;
 
     countEl.textContent = 'Showing ' + displayedCount + ' of ' + files.length + ' recording' + (files.length === 1 ? '' : 's');
@@ -162,18 +238,7 @@ function initRecordingsPage() {
     html += '</tr></thead><tbody>';
 
     for (const f of filesToShow) {
-      const encoded = encodeURIComponent(f.name);
-      const safeName = escapeHtml(f.name);
-      const ts = parseTimestamp(f.name);
-      const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
-
-      html += '<tr>';
-      html += '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
-      html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-      html += '<td class="col-size">' + formatSize(f.size) + '</td>';
-      html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
-      html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
-      html += '</tr>';
+      html += renderRow(f);
     }
 
     html += '</tbody></table>';
@@ -193,25 +258,7 @@ function initRecordingsPage() {
       });
     });
 
-    // Attach select all handler
-    const selectAll = document.getElementById('selectAll');
-    const checkboxes = el.querySelectorAll('.file-checkbox');
-
-    if (selectAll && checkboxes.length > 0) {
-      selectAll.addEventListener('change', () => {
-        checkboxes.forEach(cb => cb.checked = selectAll.checked);
-        updateDownloadButton();
-      });
-
-      // Uncheck select all if any checkbox is unchecked
-      checkboxes.forEach(cb => {
-        cb.addEventListener('change', () => {
-          const allChecked = Array.from(checkboxes).every(c => c.checked);
-          selectAll.checked = allChecked;
-          updateDownloadButton();
-        });
-      });
-    }
+    attachCheckboxHandlers();
 
     // Reset scroll position
     window.scrollTo(0, 0);
@@ -250,6 +297,7 @@ function initRecordingsPage() {
       if (signature === lastSignature) return;
       lastSignature = signature;
       allFiles = files;
+      precomputeMetadata(files);
       renderAndStore();
     } catch (err) {
       const msg = err && err.message ? err.message : 'Unknown error loading recordings.';
@@ -265,9 +313,15 @@ function initRecordingsPage() {
     });
   }, true);
 
-  // Attach filter change handlers
+  // Attach filter change handlers with debounce
+  let filterDebounceTimer = null;
+  function debouncedRender() {
+    clearTimeout(filterDebounceTimer);
+    filterDebounceTimer = setTimeout(renderAndStore, 300);
+  }
+  
   ['filterTimeFrom', 'filterTimeTo'].forEach(id => {
-    document.getElementById(id).addEventListener('input', renderAndStore);
+    document.getElementById(id).addEventListener('input', debouncedRender);
   });
 
   // Clear time buttons
@@ -380,16 +434,23 @@ function initRecordingsPage() {
 
   function countFilesInPeriod(period, anchor) {
     if (period === 'all') return -1;
-    const { start, end } = getPeriodRange(period, anchor);
-    let count = 0;
-    for (const f of allFiles) {
-      const ts = parseTimestamp(f.name);
-      if (ts) {
-        const fileDate = new Date(ts.utcSeconds * 1000);
-        if (fileDate >= start && fileDate <= end) count++;
-      }
+    
+    // Use precomputed counts for O(1) lookup
+    if (period === 'day') {
+      const key = anchor.toISOString().split('T')[0].replace(/-/g, '');
+      return periodCounts.day[key] || 0;
+    } else if (period === 'week') {
+      const weekStart = getWeekStart(anchor);
+      const key = weekStart.toISOString().split('T')[0].replace(/-/g, '');
+      return periodCounts.week[key] || 0;
+    } else if (period === 'month') {
+      const y = anchor.getFullYear();
+      const m = String(anchor.getMonth() + 1).padStart(2, '0');
+      const key = `${y}${m}`;
+      return periodCounts.month[key] || 0;
     }
-    return count;
+    
+    return 0;
   }
 
   function openPeriodDropdown() {
@@ -470,23 +531,15 @@ function initRecordingsPage() {
         if (tbody) {
           let html = '';
           for (const f of nextBatch) {
-            const encoded = encodeURIComponent(f.name);
-            const safeName = escapeHtml(f.name);
-            const ts = parseTimestamp(f.name);
-            const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
-
-            html += '<tr>';
-            html += '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>';
-            html += '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>';
-            html += '<td class="col-size">' + formatSize(f.size) + '</td>';
-            html += '<td class="col-time">' + escapeHtml(timeHtml) + '</td>';
-            html += '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>';
-            html += '</tr>';
+            html += renderRow(f);
           }
           tbody.insertAdjacentHTML('beforeend', html);
 
           const countEl = document.getElementById('countInfo');
           countEl.textContent = 'Showing ' + displayedCount + ' of ' + sorted.length + ' recording' + (sorted.length === 1 ? '' : 's');
+          
+          // Re-attach checkbox handlers for new rows
+          attachCheckboxHandlers();
         }
       }
     }
@@ -546,11 +599,66 @@ function initRecordingsPage() {
   // Attach download handler
   document.getElementById('downloadBtn').addEventListener('click', downloadSelected);
 
+  // Status bar: UTC time, recordings summary, disk usage, service state
+  function formatBytes(bytes) {
+    if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+    if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+    return bytes + ' B';
+  }
+
+  function updateClock() {
+    const el = document.getElementById('statusTime');
+    if (!el) return;
+    const now = new Date();
+    el.textContent = now.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+  }
+
+  async function updateStatusBar() {
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+
+      // Recordings count and total size
+      const recEl = document.getElementById('statusRecordings');
+      if (recEl) {
+        const count = data.recordings.count;
+        const size = formatBytes(data.recordings.total_size_bytes);
+        recEl.textContent = count + ' recordings, ' + size;
+      }
+
+      // Disk usage
+      const diskEl = document.getElementById('statusDisk');
+      if (diskEl) {
+        const free = formatBytes(data.disk.free_bytes);
+        const total = formatBytes(data.disk.total_bytes);
+        diskEl.textContent = 'Disk: ' + free + ' free of ' + total;
+      }
+
+      // Service state
+      const svcEl = document.getElementById('statusService');
+      if (svcEl) {
+        const state = data.service.state;
+        svcEl.textContent = 'Scanner: ' + state;
+        svcEl.className = 'status-item ' + state;
+      }
+    } catch (err) {
+      // Silently ignore; status bar is non-critical
+    }
+  }
+
   loadRecordings();
   updatePeriodTypeLabel();
   updatePeriodLabel();
   updateDownloadButton();
   setInterval(loadRecordings, 10000);
+
+  // Status bar: clock ticks every second, stats refresh every 30 seconds
+  updateClock();
+  updateStatusBar();
+  setInterval(updateClock, 1000);
+  setInterval(updateStatusBar, 30000);
 }
 
 // ===== Settings page (settings.html) =====

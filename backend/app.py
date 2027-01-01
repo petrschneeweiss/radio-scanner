@@ -356,3 +356,66 @@ def regenerate_tls(req: SanRequest):
         if not re.fullmatch(r"(DNS:[A-Za-z0-9.-]+|IP:[0-9a-fA-F:.]+)", entry):
             raise HTTPException(status_code=400, detail=f"Invalid SAN: {entry}")
     return {"request_id": enqueue("tls-regen", {"sans": req.sans})}
+
+
+@app.get("/api/status")
+def get_status():
+    """Return system status: disk usage, recordings summary, and service state."""
+    import shutil
+
+    # Disk usage for the volume containing recordings
+    disk_total = 0
+    disk_used = 0
+    disk_free = 0
+    if RECORDINGS_DIR.exists():
+        try:
+            usage = shutil.disk_usage(RECORDINGS_DIR)
+            disk_total = usage.total
+            disk_used = usage.used
+            disk_free = usage.free
+        except OSError:
+            pass
+
+    # Recordings summary: count and total size
+    recordings_count = 0
+    recordings_size = 0
+    if RECORDINGS_DIR.is_dir():
+        try:
+            with os.scandir(RECORDINGS_DIR) as it:
+                for entry in it:
+                    if not entry.name.endswith(".mp3"):
+                        continue
+                    try:
+                        st = entry.stat()
+                    except OSError:
+                        continue
+                    recordings_count += 1
+                    recordings_size += st.st_size
+        except OSError:
+            pass
+
+    # Service state via systemctl (no root required for is-active)
+    service_state = "unknown"
+    try:
+        result = subprocess.run(
+            ["systemctl", "is-active", "radio-scanner.service"],
+            capture_output=True, text=True, timeout=5,
+        )
+        service_state = result.stdout.strip() or "unknown"
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+    return {
+        "disk": {
+            "total_bytes": disk_total,
+            "used_bytes": disk_used,
+            "free_bytes": disk_free,
+        },
+        "recordings": {
+            "count": recordings_count,
+            "total_size_bytes": recordings_size,
+        },
+        "service": {
+            "state": service_state,
+        },
+    }
