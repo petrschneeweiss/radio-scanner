@@ -227,6 +227,8 @@ sudo chown -R radio-web:radio-web /opt/radio-scanner
 echo "    Deploying web files..."
 sudo install -m 0644 -o root -g root "$REPO_DIR/web/index.html" /srv/radio-scanner/web/index.html
 sudo install -m 0644 -o root -g root "$REPO_DIR/web/settings.html" /srv/radio-scanner/web/settings.html
+sudo install -m 0644 -o root -g root "$REPO_DIR/web/style.css" /srv/radio-scanner/web/style.css
+sudo install -m 0644 -o root -g root "$REPO_DIR/web/script.js" /srv/radio-scanner/web/script.js
 
 echo "==> [9/10] Configuring nginx and bootstrapping SAN TLS certificate..."
 NGINX_CHANGED=0
