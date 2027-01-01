@@ -132,6 +132,7 @@ function initRecordingsPage() {
   function applyFilters(files) {
     const timeFrom = document.getElementById('filterTimeFrom').value;
     const timeTo = document.getElementById('filterTimeTo').value;
+    const nameFilter = document.getElementById('filterName').value.trim().toLowerCase();
 
     let periodStart = null, periodEnd = null;
     if (currentPeriod !== 'all') {
@@ -142,6 +143,9 @@ function initRecordingsPage() {
 
     return files.filter(f => {
       const ts = f.ts; // Use precomputed timestamp
+
+      // Name filter (case-insensitive substring match)
+      if (nameFilter && !f.name.toLowerCase().includes(nameFilter)) return false;
 
       // Period filter
       if (periodStart && periodEnd && ts) {
@@ -191,7 +195,7 @@ function initRecordingsPage() {
 
     return '<tr>' +
       '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +
-      '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>' +
+      '<td class="col-player"><audio controls controlslist="nodownload noplaybackrate" preload="none" src="/recordings/' + encoded + '"></audio></td>' +
       '<td class="col-size">' + formatSize(f.size) + '</td>' +
       '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
       '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>' +
@@ -409,7 +413,7 @@ function initRecordingsPage() {
     filterDebounceTimer = setTimeout(() => renderAndStore(true), 300);
   }
   
-  ['filterTimeFrom', 'filterTimeTo'].forEach(id => {
+  ['filterTimeFrom', 'filterTimeTo', 'filterName'].forEach(id => {
     document.getElementById(id).addEventListener('input', debouncedRender);
   });
 

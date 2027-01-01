@@ -40,6 +40,11 @@ legend { font-weight: bold; }
 .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
 .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .rec-table audio { height: 30px; }
+/* Hide the time readouts in the native audio controls (WebKit/Blink).
+   The player keeps play/pause and the progress bar, but no time labels,
+   which avoids slow metadata loading for the duration display. */
+.rec-table audio::-webkit-media-controls-current-time-display,
+.rec-table audio::-webkit-media-controls-time-remaining-display { display: none; }
 .rec-table tr.spacer-row { padding: 0; border: none; }
 .rec-table tr.spacer-row td { padding: 0; border: none; }
 
