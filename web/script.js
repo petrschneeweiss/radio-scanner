@@ -201,8 +201,8 @@ function initRecordingsPage() {
       '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +
       '<td class="col-player"><audio controls controlslist="nodownload noplaybackrate" preload="none" src="/recordings/' + encoded + '"></audio></td>' +
       '<td class="col-duration">' + escapeHtml(durationHtml) + '</td>' +
-      '<td class="col-size">' + formatSize(f.size) + '</td>' +
       '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
+      '<td class="col-size">' + formatSize(f.size) + '</td>' +
       '<td class="col-filename"><span class="dl-link" data-file="' + escapeHtml(f.name) + '" title="' + safeName + '">' + safeName + '</span></td>' +
       '</tr>';
   }
