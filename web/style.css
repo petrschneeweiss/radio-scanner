@@ -40,6 +40,8 @@ legend { font-weight: bold; }
 .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
 .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .rec-table audio { height: 30px; }
+.rec-table tr.spacer-row { padding: 0; border: none; }
+.rec-table tr.spacer-row td { padding: 0; border: none; }
 
 /* Period type navigation */
 .period-type-nav { position: relative; display: inline-block; }
@@ -72,8 +74,12 @@ legend { font-weight: bold; }
 .count { font-size: 0.8rem; color: #888; margin-bottom: 0.5rem; }
 
 /* Status bar (fixed at bottom) */
-.status-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #1a1a1a; border-top: 1px solid #333; padding: 0.5rem 1rem; display: flex; gap: 1.5rem; font-size: 0.8rem; color: #999; z-index: 100; }
-.status-item { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.status-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #1a1a1a; border-top: 1px solid #333; padding: 0.5rem 1rem; display: flex; justify-content: space-between; font-size: 0.8rem; color: #999; z-index: 100; }
+.status-item { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; flex: 1; }
+.status-item:nth-child(1) { justify-content: flex-start; }
+.status-item:nth-child(2) { justify-content: center; }
+.status-item:nth-child(3) { justify-content: center; }
+.status-item:nth-child(4) { justify-content: flex-end; }
 .status-item::before { content: "\25CF"; font-size: 0.5rem; }
 .status-item.active::before { color: #4caf50; }
 .status-item.inactive::before { color: #f44336; }

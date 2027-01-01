@@ -27,9 +27,15 @@ function initRecordingsPage() {
   let sortAsc = false;
   let currentPeriod = 'all'; // 'day', 'week', 'month', 'all'
   let periodAnchor = new Date(); // Reference date for period navigation
-  let displayedCount = 0;
-  const BATCH_SIZE = 100;
-  const MAX_DOM_ROWS = 500; // Virtual scrolling: max rows in DOM
+
+  // Virtual scrolling state
+  let currentSorted = [];      // Currently filtered + sorted list
+  let rowHeight = 38;          // Approx. row height in px (updated on render)
+  let visibleStart = 0;        // Index of first rendered row
+  let visibleEnd = 0;          // Index of last rendered row (exclusive)
+  const OVERSCAN = 20;         // Extra rows rendered above/below viewport
+  const MAX_DOM_ROWS = 500;    // Hard cap on rows kept in DOM
+  const selectedFiles = new Set(); // Persistent selection by filename
 
   function parseTimestamp(name) {
     const m = name.match(/_(\d{8})_(\d{6})/);
@@ -181,9 +187,10 @@ function initRecordingsPage() {
     const safeName = escapeHtml(f.name);
     const ts = f.ts;
     const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
+    const checked = selectedFiles.has(f.name) ? ' checked' : '';
 
     return '<tr>' +
-      '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"></td>' +
+      '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +
       '<td class="col-player"><audio controls preload="metadata" src="/recordings/' + encoded + '"></audio></td>' +
       '<td class="col-size">' + formatSize(f.size) + '</td>' +
       '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
@@ -191,61 +198,59 @@ function initRecordingsPage() {
       '</tr>';
   }
 
+  // Attach change handlers to the currently rendered row checkboxes.
+  // Called after every window re-render. The "select all" checkbox lives in
+  // <thead> and is wired once in attachSelectAllHandler() to avoid stacking
+  // duplicate listeners on every scroll.
   function attachCheckboxHandlers() {
-    const selectAll = document.getElementById('selectAll');
-    const checkboxes = document.querySelectorAll('.file-checkbox');
-
-    if (selectAll && checkboxes.length > 0) {
-      selectAll.addEventListener('change', () => {
-        checkboxes.forEach(cb => cb.checked = selectAll.checked);
+    const checkboxes = document.querySelectorAll('#recTbody .file-checkbox');
+    checkboxes.forEach(cb => {
+      cb.addEventListener('change', () => {
+        const name = cb.dataset.file;
+        if (cb.checked) {
+          selectedFiles.add(name);
+        } else {
+          selectedFiles.delete(name);
+        }
+        const allChecked = Array.from(checkboxes).every(c => c.checked);
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) selectAll.checked = allChecked;
         updateDownloadButton();
       });
-
-      checkboxes.forEach(cb => {
-        cb.addEventListener('change', () => {
-          const allChecked = Array.from(checkboxes).every(c => c.checked);
-          selectAll.checked = allChecked;
-          updateDownloadButton();
-        });
-      });
-    }
+    });
   }
 
-  function renderTable(files) {
-    const el = document.getElementById('content');
-    const countEl = document.getElementById('countInfo');
+  function attachSelectAllHandler() {
+    const selectAll = document.getElementById('selectAll');
+    if (!selectAll) return;
+    selectAll.addEventListener('change', () => {
+      document.querySelectorAll('#recTbody .file-checkbox').forEach(cb => {
+        cb.checked = selectAll.checked;
+        const name = cb.dataset.file;
+        if (selectAll.checked) {
+          selectedFiles.add(name);
+        } else {
+          selectedFiles.delete(name);
+        }
+      });
+      updateDownloadButton();
+    });
+  }
 
-    if (files.length === 0) {
-      el.innerHTML = '<p class="empty">No recordings match the current filters.</p>';
-      countEl.textContent = '';
-      return;
-    }
-
-    // Virtual scrolling: show only MAX_DOM_ROWS items initially
-    const filesToShow = files.slice(0, Math.min(BATCH_SIZE, MAX_DOM_ROWS));
-    displayedCount = filesToShow.length;
-
-    countEl.textContent = 'Showing ' + displayedCount + ' of ' + files.length + ' recording' + (files.length === 1 ? '' : 's');
-
+  function buildTableHeader() {
     const arrow = (col) => sortCol === col ? (sortAsc ? ' <span class="arrow">&#9650;</span>' : ' <span class="arrow">&#9660;</span>') : '';
-
     let html = '<table class="rec-table"><thead><tr>';
     html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
     html += '<th class="col-player">Player</th>';
     html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
     html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
     html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
-    html += '</tr></thead><tbody>';
+    html += '</tr></thead><tbody id="recTbody"></tbody></table>';
+    return html;
+  }
 
-    for (const f of filesToShow) {
-      html += renderRow(f);
-    }
-
-    html += '</tbody></table>';
-    el.innerHTML = html;
-
-    // Attach sort handlers
-    el.querySelectorAll('th[data-col]').forEach(th => {
+  function attachSortHandlers() {
+    document.querySelectorAll('.rec-table th[data-col]').forEach(th => {
       th.addEventListener('click', () => {
         const col = th.dataset.col;
         if (sortCol === col) {
@@ -254,32 +259,116 @@ function initRecordingsPage() {
           sortCol = col;
           sortAsc = false;
         }
-        renderAndStore();
+        renderAndStore(true);
       });
     });
-
-    attachCheckboxHandlers();
-
-    // Reset scroll position
-    window.scrollTo(0, 0);
   }
 
-  function renderAndStore() {
-    const filtered = applyFilters(allFiles);
-    const sorted = applySort(filtered);
-    renderTable(sorted);
+  // Compute how many rows fit in the viewport (used for spacer sizing only).
+  function getTableTopOffset() {
+    const table = document.querySelector('.rec-table');
+    if (!table) return 0;
+    return table.getBoundingClientRect().top + window.scrollY;
+  }
+
+  // Render only the visible window of rows, using top/bottom spacers to keep
+  // the scrollbar proportional to the full list.
+  function renderVisibleRows() {
+    const tbody = document.getElementById('recTbody');
+    if (!tbody) return;
+
+    const total = currentSorted.length;
+    if (total === 0) return;
+
+    const viewportHeight = window.innerHeight;
+    const tableTop = getTableTopOffset();
+    const scrollY = window.scrollY;
+
+    // First row index currently in view (relative to table body)
+    const rowsAbove = Math.max(0, Math.floor((scrollY + viewportHeight * 0 - tableTop) / rowHeight));
+    let start = Math.max(0, rowsAbove - OVERSCAN);
+    let end = Math.min(total, start + MAX_DOM_ROWS);
+
+    // If the list is short enough to fit entirely, no spacers needed
+    if (total <= MAX_DOM_ROWS) {
+      start = 0;
+      end = total;
+    }
+
+    visibleStart = start;
+    visibleEnd = end;
+
+    const topSpacerHeight = start * rowHeight;
+    const bottomSpacerHeight = (total - end) * rowHeight;
+
+    let html = '';
+    if (topSpacerHeight > 0) {
+      html += '<tr class="spacer-row"><td colspan="5" style="height:' + topSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
+    }
+    for (let i = start; i < end; i++) {
+      html += renderRow(currentSorted[i]);
+    }
+    if (bottomSpacerHeight > 0) {
+      html += '<tr class="spacer-row"><td colspan="5" style="height:' + bottomSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
+    }
+
+    tbody.innerHTML = html;
+    attachCheckboxHandlers();
+    updateCountInfo();
+  }
+
+  function updateCountInfo() {
+    const countEl = document.getElementById('countInfo');
+    if (!countEl) return;
+    const total = currentSorted.length;
+    countEl.textContent = 'Showing ' + Math.min(visibleEnd, total) + ' of ' + total +
+      ' recording' + (total === 1 ? '' : 's');
+  }
+
+  function renderTable(files, resetScroll) {
+    const el = document.getElementById('content');
+
+    if (files.length === 0) {
+      el.innerHTML = '<p class="empty">No recordings match the current filters.</p>';
+      const countEl = document.getElementById('countInfo');
+      if (countEl) countEl.textContent = '';
+      return;
+    }
+
+    el.innerHTML = buildTableHeader();
+    attachSortHandlers();
+    attachSelectAllHandler();
+
+    // Measure actual row height after first paint, then render the window
+    renderVisibleRows();
+    const firstRow = document.querySelector('#recTbody tr:not(.spacer-row)');
+    if (firstRow) {
+      const h = firstRow.getBoundingClientRect().height;
+      if (h > 0) rowHeight = h;
+    }
+    renderVisibleRows();
+
+    // Reset scroll only on explicit user actions (filter/sort/period),
+    // not on automatic data refresh, to avoid yanking the user's position.
+    if (resetScroll) window.scrollTo(0, 0);
+  }
+
+  function renderAndStore(resetScroll) {
+    const filtered = applyFilters(enrichedFiles);
+    currentSorted = applySort(filtered);
+    renderTable(currentSorted, resetScroll);
   }
 
   function updateDownloadButton() {
     const btn = document.getElementById('downloadBtn');
     const selectedInfo = document.getElementById('selectedInfo');
-    const checked = document.querySelectorAll('.file-checkbox:checked').length;
+    const count = selectedFiles.size;
 
     if (btn) {
-      btn.disabled = checked === 0;
+      btn.disabled = count === 0;
     }
     if (selectedInfo) {
-      selectedInfo.textContent = 'Selected ' + checked + ' file' + (checked === 1 ? '' : 's');
+      selectedInfo.textContent = 'Selected ' + count + ' file' + (count === 1 ? '' : 's');
     }
   }
 
@@ -298,7 +387,7 @@ function initRecordingsPage() {
       lastSignature = signature;
       allFiles = files;
       precomputeMetadata(files);
-      renderAndStore();
+      renderAndStore(false);
     } catch (err) {
       const msg = err && err.message ? err.message : 'Unknown error loading recordings.';
       el.innerHTML = `<div class="error">Failed to load recordings: ${escapeHtml(msg)}</div>`;
@@ -317,7 +406,7 @@ function initRecordingsPage() {
   let filterDebounceTimer = null;
   function debouncedRender() {
     clearTimeout(filterDebounceTimer);
-    filterDebounceTimer = setTimeout(renderAndStore, 300);
+    filterDebounceTimer = setTimeout(() => renderAndStore(true), 300);
   }
   
   ['filterTimeFrom', 'filterTimeTo'].forEach(id => {
@@ -329,7 +418,7 @@ function initRecordingsPage() {
     btn.addEventListener('click', () => {
       const targetId = btn.dataset.target;
       document.getElementById(targetId).value = '';
-      renderAndStore();
+      renderAndStore(true);
     });
   });
 
@@ -366,7 +455,7 @@ function initRecordingsPage() {
         closePeriodTypeDropdown();
         updatePeriodTypeLabel();
         updatePeriodLabel();
-        renderAndStore();
+        renderAndStore(true);
       });
     });
   }
@@ -483,7 +572,7 @@ function initRecordingsPage() {
         periodAnchor = items[idx].anchor;
         closePeriodDropdown();
         updatePeriodLabel();
-        renderAndStore();
+        renderAndStore(true);
       });
     });
 
@@ -514,35 +603,20 @@ function initRecordingsPage() {
     }
   });
 
-  // Lazy loading: load more on scroll
+  // Virtual scrolling: re-render the visible window on scroll (throttled)
+  let scrollRafPending = false;
   window.addEventListener('scroll', () => {
-    const scrollBottom = window.innerHeight + window.scrollY;
-    const docHeight = document.documentElement.scrollHeight;
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    requestAnimationFrame(() => {
+      scrollRafPending = false;
+      renderVisibleRows();
+    });
+  }, { passive: true });
 
-    if (scrollBottom >= docHeight - 200) {
-      const filtered = applyFilters(allFiles);
-      const sorted = applySort(filtered);
-
-      if (displayedCount < sorted.length) {
-        const nextBatch = sorted.slice(displayedCount, displayedCount + BATCH_SIZE);
-        displayedCount += nextBatch.length;
-
-        const tbody = document.querySelector('.rec-table tbody');
-        if (tbody) {
-          let html = '';
-          for (const f of nextBatch) {
-            html += renderRow(f);
-          }
-          tbody.insertAdjacentHTML('beforeend', html);
-
-          const countEl = document.getElementById('countInfo');
-          countEl.textContent = 'Showing ' + displayedCount + ' of ' + sorted.length + ' recording' + (sorted.length === 1 ? '' : 's');
-          
-          // Re-attach checkbox handlers for new rows
-          attachCheckboxHandlers();
-        }
-      }
-    }
+  // Re-render on window resize (row count in viewport changes)
+  window.addEventListener('resize', () => {
+    if (currentSorted.length > 0) renderVisibleRows();
   });
 
   function updatePeriodLabel() {
@@ -552,8 +626,7 @@ function initRecordingsPage() {
 
   // Download selected files as ZIP
   async function downloadSelected() {
-    const checkboxes = document.querySelectorAll('.file-checkbox:checked');
-    const files = Array.from(checkboxes).map(cb => cb.dataset.file);
+    const files = Array.from(selectedFiles);
 
     if (files.length === 0) return;
 
