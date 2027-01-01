@@ -102,7 +102,7 @@ legend { font-weight: bold; }
 .download-row { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
 
 /* ===== Settings page (settings.html) ===== */
-.page-settings { max-width: 720px; }
+.page-settings { min-width: 960px; max-width: 1200px; }
 .page-settings label { display: block; margin-top: 0.75rem; }
 .page-settings input, .page-settings textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
 .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
