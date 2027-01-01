@@ -26,16 +26,13 @@ legend { font-weight: bold; }
 .clear-time:hover { background: #d0d0d0; color: #000; }
 
 /* Recording table */
-.rec-table { width: 100%; border-collapse: collapse; }
-.rec-table thead, .rec-table tbody { display: table; width: 100%; }
-.rec-table tr { display: flex; width: 100%; }
-.rec-table th, .rec-table td { display: block; }
-.rec-table .col-check { width: 30px; flex-shrink: 0; text-align: center; }
-.rec-table .col-player { width: 220px; flex-shrink: 0; }
-.rec-table .col-duration { width: 80px; flex-shrink: 0; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-time { width: 160px; flex-shrink: 0; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
-.rec-table .col-size { width: 80px; flex-shrink: 0; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
-.rec-table .col-filename { flex: 1; text-align: right; min-width: 0; }
+.rec-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rec-table .col-check { width: 30px; text-align: center; }
+.rec-table .col-player { width: 220px; }
+.rec-table .col-duration { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+.rec-table .col-time { width: 160px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
+.rec-table .col-size { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
+.rec-table .col-filename { text-align: right; }
 .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
