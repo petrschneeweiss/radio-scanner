@@ -27,12 +27,14 @@ legend { font-weight: bold; }
 
 /* Recording table */
 .rec-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rec-table th, .rec-table td { overflow: hidden; }
 .rec-table .col-check { width: 30px; text-align: center; }
 .rec-table .col-player { width: 220px; }
 .rec-table .col-duration { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
 .rec-table .col-time { width: 160px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
 .rec-table .col-size { width: 80px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
 .rec-table .col-filename { text-align: right; }
+.rec-table audio { width: 100%; min-width: 200px; }
 .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
@@ -48,7 +50,6 @@ legend { font-weight: bold; }
 .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .rec-table .col-filename .dl-link { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; cursor: pointer; }
 .rec-table .col-filename .dl-link:hover { text-decoration: underline; color: #0066cc; }
-.rec-table audio { height: 30px; }
 /* Hide the time readouts in the native audio controls (WebKit/Blink).
    The player keeps play/pause and the progress bar, but no time labels,
    which avoids slow metadata loading for the duration display. */
