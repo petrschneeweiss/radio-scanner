@@ -174,6 +174,7 @@ function initRecordingsPage() {
       switch (sortCol) {
         case 'name': va = a.name; vb = b.name; return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
         case 'size': va = a.size; vb = b.size; break;
+        case 'duration': va = a.duration || 0; vb = b.duration || 0; break;
 
         case 'time': default:
           // Use precomputed timestamps
@@ -193,12 +194,16 @@ function initRecordingsPage() {
     const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
     const checked = selectedFiles.has(f.name) ? ' checked' : '';
 
+    const durationSec = f.duration ? Math.round(f.duration) : 0;
+    const durationHtml = f.duration ? durationSec + ' s' : '';
+
     return '<tr>' +
       '<td class="col-check"><input type="checkbox" class="file-checkbox" data-file="' + escapeHtml(f.name) + '"' + checked + '></td>' +
       '<td class="col-player"><audio controls controlslist="nodownload noplaybackrate" preload="none" src="/recordings/' + encoded + '"></audio></td>' +
+      '<td class="col-duration">' + escapeHtml(durationHtml) + '</td>' +
       '<td class="col-size">' + formatSize(f.size) + '</td>' +
       '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
-      '<td class="col-filename"><a href="/recordings/' + encoded + '" download>' + safeName + '</a></td>' +
+      '<td class="col-filename"><span class="dl-link" data-file="' + escapeHtml(f.name) + '" title="' + safeName + '">' + safeName + '</span></td>' +
       '</tr>';
   }
 
@@ -220,6 +225,24 @@ function initRecordingsPage() {
         const selectAll = document.getElementById('selectAll');
         if (selectAll) selectAll.checked = allChecked;
         updateDownloadButton();
+      });
+    });
+  }
+
+  // Attach click handlers to filename links. Using a <span> instead of
+  // <a href> avoids the browser status line (URL preview) overlapping the
+  // fixed status bar at the bottom of the page.
+  function attachDownloadLinkHandlers() {
+    const links = document.querySelectorAll('#recTbody .dl-link');
+    links.forEach(link => {
+      link.addEventListener('click', () => {
+        const name = link.dataset.file;
+        const a = document.createElement('a');
+        a.href = '/recordings/' + encodeURIComponent(name);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
       });
     });
   }
@@ -246,6 +269,7 @@ function initRecordingsPage() {
     let html = '<table class="rec-table"><thead><tr>';
     html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
     html += '<th class="col-player">Player</th>';
+    html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
     html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
     html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
     html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
@@ -307,17 +331,18 @@ function initRecordingsPage() {
 
     let html = '';
     if (topSpacerHeight > 0) {
-      html += '<tr class="spacer-row"><td colspan="5" style="height:' + topSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
+      html += '<tr class="spacer-row"><td colspan="6" style="height:' + topSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
     }
     for (let i = start; i < end; i++) {
       html += renderRow(currentSorted[i]);
     }
     if (bottomSpacerHeight > 0) {
-      html += '<tr class="spacer-row"><td colspan="5" style="height:' + bottomSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
+      html += '<tr class="spacer-row"><td colspan="6" style="height:' + bottomSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
     }
 
     tbody.innerHTML = html;
     attachCheckboxHandlers();
+    attachDownloadLinkHandlers();
     updateCountInfo();
   }
 

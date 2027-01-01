@@ -33,12 +33,15 @@ legend { font-weight: bold; }
 .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: middle; }
 .rec-table tr:last-child td { border-bottom: none; }
 .rec-table .col-player { width: 200px; }
+.rec-table .col-duration { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
 .rec-table .col-size { width: 70px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
 .rec-table .col-time { width: 140px; text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
 .rec-table .col-filename { text-align: right; }
 .rec-table .col-check { width: 30px; text-align: center; }
 .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
 .rec-table .col-filename a { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.rec-table .col-filename .dl-link { text-decoration: none; color: #1a1a1a; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; cursor: pointer; }
+.rec-table .col-filename .dl-link:hover { text-decoration: underline; color: #0066cc; }
 .rec-table audio { height: 30px; }
 /* Hide the time readouts in the native audio controls (WebKit/Blink).
    The player keeps play/pause and the progress bar, but no time labels,
