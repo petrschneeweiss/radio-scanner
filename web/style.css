@@ -26,7 +26,7 @@ legend { font-weight: bold; }
 .clear-time:hover { background: #d0d0d0; color: #000; }
 
 /* Recording table */
-.rec-table { width: 100%; border-collapse: collapse; }
+.rec-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
@@ -102,7 +102,7 @@ legend { font-weight: bold; }
 .download-row { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
 
 /* ===== Settings page (settings.html) ===== */
-.page-settings { min-width: 960px; max-width: 1200px; }
+.page-settings { max-width: 720px; }
 .page-settings label { display: block; margin-top: 0.75rem; }
 .page-settings input, .page-settings textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
 .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }

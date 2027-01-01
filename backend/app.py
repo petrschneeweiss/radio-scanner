@@ -1,5 +1,6 @@
 import io
 import json
+import calendar
 import os
 import re
 import secrets
@@ -146,20 +147,22 @@ def get_config():
     return data
 
 
-def estimate_mp3_duration(file_size: int, bitrate_kbps: int) -> float:
-    """Estimate MP3 duration from file size and a known constant bitrate.
+def calculate_duration(name: str, mtime: int) -> float:
+    """Calculate duration from filename start time and file modification time.
 
-    RTL-SDR-Airband encodes CBR MP3 at the configured bitrate, so duration
-    can be derived from file size alone without opening the file. This keeps
-    listing fast even with thousands of recordings (no per-file I/O).
-    Falls back to 0.0 when inputs are missing or invalid.
+    RTL-SDR-Airband closes the file when transmission ends, so mtime
+    accurately represents the recording end time. This avoids bitrate
+    guessing and works for any encoding format.
     """
-    if bitrate_kbps <= 0 or file_size <= 0:
+    m = re.search(r'_(\d{8})_(\d{6})', name)
+    if not m:
         return 0.0
-    bytes_per_sec = (bitrate_kbps * 1000) / 8
-    if bytes_per_sec <= 0:
+    try:
+        start_dt = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+        start_ts = calendar.timegm(start_dt.timetuple())
+        return max(0.0, round(mtime - start_ts, 1))
+    except ValueError:
         return 0.0
-    return round(file_size / bytes_per_sec, 1)
 
 
 class DownloadRequest(BaseModel):
@@ -255,17 +258,14 @@ def list_recordings():
                 continue
             entries.append((entry.name, st))
 
-    # Read the configured bitrate once; duration is derived from file size
-    # alone (CBR), so no per-file I/O is needed during listing.
-    bitrate_kbps = parse_conf(CONF_PATH).get("mp3_bitrate", 0)
-
+    # Duration is calculated from filename timestamp and mtime
     entries.sort(key=lambda item: item[1].st_mtime, reverse=True)
     items = [
         {
             "name": name,
             "size": st.st_size,
             "mtime": int(st.st_mtime),
-            "duration": estimate_mp3_duration(st.st_size, bitrate_kbps),
+            "duration": calculate_duration(name, int(st.st_mtime)),
         }
         for name, st in entries
     ]
