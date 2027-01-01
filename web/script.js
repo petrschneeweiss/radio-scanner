@@ -270,8 +270,8 @@ function initRecordingsPage() {
     html += '<th class="col-check"><input type="checkbox" id="selectAll" title="Select all"></th>';
     html += '<th class="col-player">Player</th>';
     html += '<th class="col-duration" data-col="duration">Duration' + arrow('duration') + '</th>';
-    html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
     html += '<th class="col-time" data-col="time">Time' + arrow('time') + '</th>';
+    html += '<th class="col-size" data-col="size">Size' + arrow('size') + '</th>';
     html += '<th class="col-filename" data-col="name">Filename' + arrow('name') + '</th>';
     html += '</tr></thead><tbody id="recTbody"></tbody></table>';
     return html;

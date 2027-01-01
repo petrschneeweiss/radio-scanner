@@ -26,10 +26,10 @@ legend { font-weight: bold; }
 .clear-time:hover { background: #d0d0d0; color: #000; }
 
 /* Recording table */
-.rec-table { width: 100%; border-collapse: collapse; }
+.rec-table { display: block; width: 100%; }
 .rec-table thead, .rec-table tbody { display: block; width: 100%; }
 .rec-table tr { display: grid; grid-template-columns: 30px 220px 80px 160px 80px 1fr; width: 100%; align-items: center; }
-.rec-table th, .rec-table td { display: block; padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
+.rec-table th, .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
 .rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
