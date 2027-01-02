@@ -37,7 +37,7 @@ function initRecordingsPage() {
   const selectedFiles = new Set(); // Persistent selection by filename
 
   function parseTimestamp(name) {
-    const m = name.match(/_(\d{8})_(\d{6})/);
+    const m = name.match(/(?:^|_)(\d{8})_(\d{6})/);
     if (!m) return null;
     const y = m[1].slice(0, 4), mo = m[1].slice(4, 6), d = m[1].slice(6, 8);
     const hh = m[2].slice(0, 2), mm = m[2].slice(2, 4), ss = m[2].slice(4, 6);
@@ -189,7 +189,7 @@ function initRecordingsPage() {
 
   function renderRow(f) {
     const encoded = encodeURIComponent(f.name);
-    const safeName = escapeHtml(f.name);
+    const displayName = escapeHtml(f.name.replace(/\.mp3$/, ''));
     const ts = f.ts;
     const timeHtml = ts ? ts.displayDate + ' ' + ts.displayTime : '';
     const checked = selectedFiles.has(f.name) ? ' checked' : '';
@@ -203,7 +203,7 @@ function initRecordingsPage() {
       '<td class="col-duration">' + escapeHtml(durationHtml) + '</td>' +
       '<td class="col-time">' + escapeHtml(timeHtml) + '</td>' +
       '<td class="col-size">' + formatSize(f.size) + '</td>' +
-      '<td class="col-filename"><span class="dl-link" data-file="' + escapeHtml(f.name) + '" title="' + safeName + '">' + safeName + '</span></td>' +
+      '<td class="col-filename"><span class="dl-link" data-file="' + escapeHtml(f.name) + '" title="' + displayName + '">' + displayName + '</span></td>' +
       '</tr>';
   }
 
@@ -861,7 +861,6 @@ function initSettingsDialog() {
       freq_mhz: parseNum(fd, 'freq_mhz', false),
       gain: parseNum(fd, 'gain', false),
       squelch_threshold: parseNum(fd, 'squelch_threshold', true),
-      filename_template: String(fd.get('filename_template') || '').trim(),
       split_min_file_time: parseNum(fd, 'split_min_file_time', false),
       split_max_file_time: parseNum(fd, 'split_max_file_time', false),
       split_max_idle_time: parseNum(fd, 'split_max_idle_time', false),
