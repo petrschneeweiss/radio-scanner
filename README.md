@@ -55,10 +55,9 @@ radio-scanner/
 │   ├── app.py                  # FastAPI application
 │   └── requirements.txt
 └── web/
-    ├── index.html              # recordings browser
+    ├── index.html              # recordings browser and Settings window
     ├── style.css               # CSS styles
-    ├── script.js               # JS scripts
-    └── settings.html           # configuration & tuning UI
+    └── script.js               # JS scripts
 
 ```
 
@@ -88,9 +87,8 @@ radio-scanner/
 /srv/radio-scanner/
 ├── web/                        # static HTML files served by nginx
 │   ├── index.html
-│   └── settings.html
-|   ├── style.css               # CSS styles
-|   ├── script.js               # JS scripts
+│   ├── style.css               # CSS styles
+│   └── script.js               # JS scripts
 └── recordings/                 # MP3 output directory
 
 /run/radio-scanner/             # runtime (tmpfs, cleared on reboot)
@@ -121,6 +119,22 @@ Browser polls GET /api/requests/{id} ← reads status/
 The API has **no root privileges**. It only writes to `inbox/`. The root
 service (`radio-apply`) picks up requests, validates them, applies changes,
 and writes results to `status/`. The web UI polls for completion.
+
+## Settings Password
+
+Settings opens as a window above the recordings page. Protection is off after
+installation; turn it on in **Settings → Access protection** (password entered
+twice). After the window is closed, the same browser can reopen it without the
+password for the configured number of minutes (default 5). The lock icon next to
+**Settings** is closed when a password is required. Restarting `radio-api` locks
+all browsers.
+
+The password hash is stored in `/var/lib/radio-scanner-api/auth.json`. If you
+forget the password, delete the file to turn protection off:
+
+```bash
+sudo rm /var/lib/radio-scanner-api/auth.json
+```
 
 ## Key Configuration Files
 
