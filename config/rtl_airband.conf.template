@@ -22,7 +22,6 @@ devices:
             split_max_file_time = 3600.0;
             split_max_idle_time = 1.0;
             split_tx_drop_shorter_than = 0.0;
-            bitrate = 96;
           }
         );
       }
