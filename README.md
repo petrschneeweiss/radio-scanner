@@ -4,6 +4,40 @@ Turnkey VHF aviation scanner for **Raspberry Pi OS Lite (64-bit)**.
 Captures airband audio via RTL-SDR, records MP3 files, and provides a simple web UI
 for live tuning and configuration — all managed through systemd units.
 
+## About
+
+This application records **aviation radio communication at flying club
+airfields**. It was developed for **Aeroklub Vyškov, Czechia**.
+
+The goal was a simple, low-cost system that:
+
+- records radio communication,
+- automatically splits it into separate transmissions,
+- saves them as MP3 files.
+
+The whole solution runs on a mini computer such as a Raspberry Pi with an
+RTL-SDR dongle. Recordings are accessible through a **web interface** and over
+**SFTP** (SFTP access is [still in development](#sftp-access)).
+
+> **Project status:** under development.
+
+> **Easy to deploy:** installation is kept as simple as possible — a single
+> script does the setup, so anyone who can flash an SD card and type a few
+> commands in a terminal should be able to manage it. See
+> [Prerequisites](#prerequisites) and [Installation](#installation).
+
+## Screenshots
+
+*Taken with demo data.*
+
+**Recordings**
+
+![Web page with the list of recordings](docs/images/web-recordings.png)
+
+**Settings**
+
+<img src="docs/images/web-settings.png" alt="Settings window" width="500">
+
 ## What It Does
 
 - **Records** VHF airband (118–137 MHz) to MP3 files on disk.
@@ -22,6 +56,41 @@ for live tuning and configuration — all managed through systemd units.
 
 > After switching to the outdoor antenna, re-check `gain` and consider an FM filter.
 
+> 📷 *Photo of the Raspberry Pi, RTL-SDR dongle and antenna — to be added.*
+
+## Prerequisites
+
+You need:
+
+- the hardware listed above, a power supply and a microSD card,
+- a computer with an SD card reader,
+- a network with internet access for the Raspberry Pi (the installation
+  downloads packages, and the clock is set from the internet).
+
+### 1. Prepare the SD card
+
+1. Download and install [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
+2. Choose your Raspberry Pi model.
+3. As the operating system choose **Raspberry Pi OS (other) → Raspberry Pi OS
+   Lite (64-bit)**.
+4. Choose the SD card as the storage.
+5. In the OS customisation step set the hostname (for example `scanner`), user
+   name and password, Wi-Fi (not needed with a network cable) and **enable SSH**.
+6. Write the card.
+
+> 📷 *Screenshots of Raspberry Pi Imager — to be added.*
+
+### 2. Start the Raspberry Pi
+
+1. Insert the SD card, plug in the RTL-SDR dongle with the antenna and connect
+   the power.
+2. From your computer open a terminal (PowerShell on Windows) and log in, using
+   the user name and hostname you have set:
+
+```bash
+ssh user@scanner.local
+```
+
 ## Installation
 
 ```bash
@@ -31,6 +100,36 @@ cd radio-scanner
 sudo bash ./install.sh
 sudo reboot
 ```
+
+Run these commands on the Raspberry Pi. The first installation takes a while,
+because RTL-SDR-Airband is compiled from source.
+
+## First Steps
+
+1. Open `https://<IP address of the Raspberry Pi>` in a web browser. The address
+   can be found in your router, or by running `hostname -I` on the Raspberry Pi.
+2. The browser shows a **certificate warning**, see [below](#certificate).
+   Continue to the page.
+3. Click **Settings**, enter the frequency of your airfield and adjust gain and
+   squelch. **Listen while tuning** plays the live signal, recording is paused
+   meanwhile.
+4. Click **Save and start recording**.
+5. Optionally protect Settings with a [password](#settings-password).
+
+### Certificate
+
+The installation creates a **self-signed** TLS certificate. The connection is
+encrypted, but the browser cannot verify who issued the certificate, so it shows
+a warning. The names and addresses in the certificate can be changed in
+**Settings → TLS SAN Certificate**.
+
+> 🚧 Certificate handling is still in development.
+
+## SFTP Access
+
+> 🚧 **In development.** The installation already prepares a read-only SFTP
+> area for the `sftp-radio` group, but it does not create or configure any SFTP
+> user yet.
 
 ## Repository Structure
 
@@ -43,6 +142,7 @@ radio-scanner/
 │   └── nginx-radio-scanner.conf.template
 ├── scripts/                    # root helper scripts
 │   ├── radio-apply-request     # processes API requests (root)
+│   ├── radio-rename-recording  # removes the leading "_" from recording names
 │   └── radio-tls-cert          # generates TLS cert with SANs
 ├── systemd/                    # unit files
 │   ├── radio-scanner.service   # main recording service
@@ -50,7 +150,9 @@ radio-scanner/
 │   ├── radio-api.service       # FastAPI web API
 │   ├── radio-apply.path        # watches inbox for requests
 │   ├── radio-apply.service     # applies requests as root
-│   └── radio-icecast.service   # Icecast server (localhost only)
+│   ├── radio-icecast.service   # Icecast server (localhost only)
+│   ├── radio-rename.path       # watches for new recordings
+│   └── radio-rename.service    # renames them
 ├── backend/
 │   ├── app.py                  # FastAPI application
 │   └── requirements.txt
@@ -78,6 +180,7 @@ radio-scanner/
 
 /usr/local/bin/
 ├── radio-apply-request         # root request processor
+├── radio-rename-recording      # renames new recordings
 └── radio-tls-cert              # TLS certificate generator
 
 /opt/radio-scanner/
@@ -89,7 +192,7 @@ radio-scanner/
 │   ├── index.html
 │   ├── style.css               # CSS styles
 │   └── script.js               # JS scripts
-└── recordings/                 # MP3 output directory
+└── recordings/                 # MP3 output, YYYYMMDD_HHMMSS.mp3 (UTC)
 
 /run/radio-scanner/             # runtime (tmpfs, cleared on reboot)
 ├── inbox/                      # API writes JSON requests here
@@ -155,3 +258,35 @@ sudo rm /var/lib/radio-scanner-api/auth.json
 | `radio-apply.path` | Watches inbox, triggers apply service |
 | `radio-apply.service` | Processes requests as root |
 | `radio-cleanup.timer` | Daily cleanup of old recordings |
+| `radio-rename.path` | Renames new recordings to `YYYYMMDD_HHMMSS.mp3` |
+
+## Legal Notice
+
+Rules for receiving, recording, storing and sharing radio communication differ
+between countries. **Whoever installs or operates this software and hardware is
+solely responsible for complying with all applicable laws and for obtaining any
+required permissions.** The authors accept no responsibility or liability for
+how it is used.
+
+## Built With
+
+This project relies on the work of these projects, each under its own license:
+
+| Project | Used for |
+|---------|----------|
+| [RTLSDR-Airband](https://github.com/szpajder/RTLSDR-Airband) | receiving, squelch, splitting and MP3 recording |
+| [rtl-sdr](https://osmocom.org/projects/rtl-sdr/wiki) | driver for the RTL-SDR dongle |
+| [LAME](https://lame.sourceforge.io/) | MP3 encoding |
+| [Icecast](https://icecast.org/) and [libshout](https://icecast.org/download/) | live listening while tuning |
+| [FFTW](https://www.fftw.org/) | signal processing |
+| [libconfig](https://github.com/hyperrealm/libconfig) | RTLSDR-Airband configuration files |
+| [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [Pydantic](https://docs.pydantic.dev/) | web API |
+| [nginx](https://nginx.org/) | web server and reverse proxy |
+| [OpenSSL](https://www.openssl.org/) | TLS certificates |
+| [Raspberry Pi OS](https://www.raspberrypi.com/software/) | operating system |
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). The
+projects listed above keep their own licenses (RTLSDR-Airband, for example, is
+licensed under the GPL).
