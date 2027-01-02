@@ -52,12 +52,13 @@ function initRecordingsPage() {
     };
   }
 
+  // Filenames carry UTC timestamps, so all period math is done in UTC.
   function getWeekStart(date) {
     const d = new Date(date);
-    const day = d.getDay();
+    const day = d.getUTCDay();
     const diff = day === 0 ? 6 : day - 1; // Monday = 0
-    d.setDate(d.getDate() - diff);
-    d.setHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - diff);
+    d.setUTCHours(0, 0, 0, 0);
     return d;
   }
 
@@ -96,20 +97,20 @@ function initRecordingsPage() {
     const end = new Date(anchor);
 
     if (period === 'day') {
-      start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
+      start.setUTCHours(0, 0, 0, 0);
+      end.setUTCHours(23, 59, 59, 999);
     } else if (period === 'week') {
       // First day of week depends on locale (Sunday in US, Monday in Europe)
-      const day = start.getDay();
+      const day = start.getUTCDay();
       const diff = (day === 0 ? 6 : day - 1); // Monday = 0
-      start.setDate(start.getDate() - diff);
-      start.setHours(0, 0, 0, 0);
+      start.setUTCDate(start.getUTCDate() - diff);
+      start.setUTCHours(0, 0, 0, 0);
       end.setTime(start.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
     } else if (period === 'month') {
-      start.setDate(1);
-      start.setHours(0, 0, 0, 0);
-      end.setMonth(end.getMonth() + 1, 0);
-      end.setHours(23, 59, 59, 999);
+      start.setUTCDate(1);
+      start.setUTCHours(0, 0, 0, 0);
+      end.setUTCMonth(end.getUTCMonth() + 1, 0);
+      end.setUTCHours(23, 59, 59, 999);
     }
 
     return { start, end };
@@ -119,12 +120,12 @@ function initRecordingsPage() {
     if (period === 'all') return 'All recordings';
     const { start, end } = getPeriodRange(period, anchor);
     if (period === 'day') {
-      return start.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric' });
+      return start.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
     } else if (period === 'week') {
-      const opts = { day: 'numeric', month: 'numeric' };
+      const opts = { day: 'numeric', month: 'numeric', timeZone: 'UTC' };
       return start.toLocaleDateString(undefined, opts) + ' – ' + end.toLocaleDateString(undefined, opts);
     } else if (period === 'month') {
-      return start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      return start.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
     }
     return '';
   }
@@ -530,14 +531,14 @@ function initRecordingsPage() {
     for (let i = -100; i <= 100; i++) {
       const itemAnchor = new Date(anchor);
       if (period === 'day') {
-        itemAnchor.setDate(itemAnchor.getDate() + i);
+        itemAnchor.setUTCDate(itemAnchor.getUTCDate() + i);
       } else if (period === 'week') {
-        itemAnchor.setDate(itemAnchor.getDate() + (i * 7));
+        itemAnchor.setUTCDate(itemAnchor.getUTCDate() + (i * 7));
       } else if (period === 'month') {
-        // Use year/month arithmetic to avoid setMonth overflow
-        const y = anchor.getFullYear();
-        const m = anchor.getMonth() + i;
-        itemAnchor.setFullYear(y + Math.floor(m / 12), m % 12, 1);
+        // Set day 1 together with the month to avoid day-of-month overflow
+        const y = anchor.getUTCFullYear();
+        const m = anchor.getUTCMonth() + i;
+        itemAnchor.setUTCFullYear(y, m, 1); // out-of-range month rolls over the year
       }
 
       const label = formatPeriodLabel(period, itemAnchor);
@@ -562,8 +563,8 @@ function initRecordingsPage() {
       const key = weekStart.toISOString().split('T')[0].replace(/-/g, '');
       return periodCounts.week[key] || 0;
     } else if (period === 'month') {
-      const y = anchor.getFullYear();
-      const m = String(anchor.getMonth() + 1).padStart(2, '0');
+      const y = anchor.getUTCFullYear();
+      const m = String(anchor.getUTCMonth() + 1).padStart(2, '0');
       const key = `${y}${m}`;
       return periodCounts.month[key] || 0;
     }
