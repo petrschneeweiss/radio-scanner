@@ -127,7 +127,7 @@ and writes results to `status/`. The web UI polls for completion.
 | File | Purpose |
 |------|---------|
 | `/etc/radio-scanner/rtl_airband.conf` | Frequency, gain, squelch, recording params |
-| `/etc/radio-scanner/scanner.env` | `RETENTION_DAYS=30` (cleanup timer) |
+| `/etc/radio-scanner/scanner.env` | `RETENTION_DAYS=30`, 1–365, set in Settings (cleanup timer) |
 | `/etc/nginx/sites-available/radio-scanner.conf` | nginx reverse proxy + TLS |
 
 ## Systemd Services
