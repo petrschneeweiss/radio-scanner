@@ -9,7 +9,14 @@
 <body class="page-index">
   <header>
     <h1>Radio Scanner</h1>
-    <a href="/settings.html">Settings</a>
+    <button type="button" id="settingsBtn" class="settings-btn">
+      <svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="11" width="16" height="10" rx="2"/>
+        <path class="shackle-closed" d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        <path class="shackle-open" d="M8 11V7a4 4 0 0 1 7.8-1.3"/>
+      </svg>
+      Settings
+    </button>
   </header>
 
   <fieldset>
@@ -57,6 +64,74 @@
     <span id="statusDisk" class="status-item" title="Disk usage"></span>
     <span id="statusService" class="status-item" title="Scanner service state"></span>
   </footer>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="dialog-header">
+      <h2 id="settingsTitle">Settings</h2>
+      <button type="button" id="settingsClose" title="Close" aria-label="Close">&times;</button>
+    </div>
+
+    <form id="loginForm" hidden>
+      <label>Password <input id="loginPassword" type="password" maxlength="128" autocomplete="current-password" required></label>
+      <div class="row">
+        <button type="submit">Unlock</button>
+      </div>
+      <div id="loginError" class="error" hidden></div>
+    </form>
+
+    <div id="settingsBody" hidden>
+      <form id="cfg-form">
+        <fieldset>
+          <legend>RTL-SDR</legend>
+          <label>Frequency (MHz) <input name="freq_mhz" type="number" step="0.001" value="119.605" required></label>
+          <label>Gain <input name="gain" type="number" step="0.1" value="32.8" required></label>
+          <label>Squelch threshold (dB, &lt;= 0) <input name="squelch_threshold" type="number" step="1" max="0" value="-30" required></label>
+          <label>File name prefix (mandatory) <input name="filename_template" type="text" value="LKVY" pattern="[A-Za-z0-9_-]+" required></label>
+          <label>Min file time (s) — minimum recording duration <input name="split_min_file_time" type="number" step="0.1" value="1.0" min="0" max="300" required></label>
+          <label>Max file time (s) — maximum recording duration <input name="split_max_file_time" type="number" step="1" value="3600" min="10" max="86400" required></label>
+          <label>Max idle time (s) — maximum silence before split <input name="split_max_idle_time" type="number" step="0.1" value="1.0" min="0.1" max="60" required></label>
+          <label>Drop shorter than (s) — discard transmissions shorter than <input name="split_tx_drop_shorter_than" type="number" step="0.1" value="0.0" min="0" max="300" required></label>
+          <label>Keep recordings for (days) — older recordings are deleted once a day <input name="retention_days" type="number" step="1" value="30" min="1" max="365" required></label>
+          <div class="row">
+            <button type="submit">Save and start recording</button>
+            <button type="button" id="tuning-start">Listen while tuning (no recording)</button>
+            <button type="button" id="tuning-stop">Stop listening</button>
+          </div>
+          <div class="row">
+            <audio id="listen" controls preload="none" style="width:100%"></audio>
+          </div>
+        </fieldset>
+      </form>
+
+      <fieldset>
+        <legend>TLS SAN Certificate</legend>
+        <label>SAN entries (one per line, e.g. DNS:scanner.local or IP:192.168.37.221)
+          <textarea id="sans" rows="4"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="regen-cert">Regenerate certificate</button>
+        </div>
+      </fieldset>
+
+      <form id="authForm">
+        <fieldset>
+          <legend>Access protection</legend>
+          <label class="check"><input type="checkbox" id="authEnabled"> Require a password to open Settings</label>
+          <div id="authPasswords">
+            <label><span id="authPasswordLabel">Password</span> <input id="authPassword" type="password" maxlength="128" autocomplete="new-password"></label>
+            <label>Repeat password <input id="authPasswordRepeat" type="password" maxlength="128" autocomplete="new-password"></label>
+          </div>
+          <label>Stay unlocked after closing Settings (minutes) <input id="authTimeout" type="number" step="1" min="1" max="1440" value="5" required></label>
+          <div class="row">
+            <button type="submit">Save protection</button>
+            <button type="button" id="lockNow">Lock now</button>
+          </div>
+        </fieldset>
+      </form>
+
+      <div id="status"></div>
+    </div>
+  </dialog>
 
   <script src="script.js"></script>
 </body>
