@@ -1,5 +1,4 @@
-/* Shared styles for index.html and settings.html.
-   Page-specific rules are scoped by the class on <body>. */
+/* Styles for index.html: the recordings page and the Settings window. */
 
 /* ===== Common ===== */
 body { font-family: system-ui, sans-serif; margin: 2rem auto; padding: 0 1rem; }
@@ -97,10 +96,21 @@ legend { font-weight: bold; }
 #downloadBtn:not(:disabled):hover { background: #45a049; }
 .download-row { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
 
-/* ===== Settings page (settings.html) ===== */
-.page-settings { max-width: 720px; }
-.page-settings label { display: block; margin-top: 0.75rem; }
-.page-settings input, .page-settings textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+/* ===== Settings window ===== */
+.settings-btn { display: inline-flex; align-items: center; gap: 0.4rem; background: none; border: none; padding: 0.25rem; font: inherit; color: #0066cc; cursor: pointer; }
+.settings-btn:hover { text-decoration: underline; }
+.lock-icon { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lock-icon rect { fill: currentColor; }
+.settings-btn .shackle-closed, .settings-btn.unlocked .shackle-open { display: inline; }
+.settings-btn .shackle-open, .settings-btn.unlocked .shackle-closed { display: none; }
+#settingsDialog { width: min(720px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); box-sizing: border-box; padding: 0 1rem 1rem; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); overscroll-behavior: contain; }
+#settingsDialog::backdrop { background: rgba(0,0,0,0.45); }
+.dialog-header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: white; }
+#settingsClose { background: none; border: none; font-size: 1.6rem; line-height: 1; cursor: pointer; color: #555; }
+#settingsDialog label { display: block; margin-top: 0.75rem; }
+#settingsDialog input, #settingsDialog textarea { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+#settingsDialog label.check input { width: auto; margin-right: 0.4rem; }
+#loginError { margin-top: 1rem; }
 .row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
 #status { margin-top: 1rem; white-space: pre-wrap; font-family: monospace; padding: 0.75rem; border-radius: 4px; display: none; user-select: text; -webkit-user-select: text; }
 #status.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
