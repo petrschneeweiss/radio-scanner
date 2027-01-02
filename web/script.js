@@ -710,45 +710,73 @@ function initRecordingsPage() {
     return bytes + ' B';
   }
 
-  function updateClock() {
-    const el = document.getElementById('statusTime');
+  // Status dot color: 'ok' (green), 'warn' (yellow), 'bad' (red).
+  function setStatusItem(id, level, text) {
+    const el = document.getElementById(id);
     if (!el) return;
-    const now = new Date();
-    el.textContent = now.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    el.className = 'status-item ' + level;
+    el.textContent = text;
+  }
+
+  // The clock shows the Raspberry Pi time, not the browser time. The offset
+  // between them is refreshed with every status request.
+  let clockOffsetMs = null; // null = Pi time not available
+  let timeSource = '';
+  let timeSynced = false;
+
+  function updateClock() {
+    if (clockOffsetMs === null) {
+      setStatusItem('statusTime', 'bad', 'Time unavailable');
+      return;
+    }
+    const now = new Date(Date.now() + clockOffsetMs);
+    const text = now.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    setStatusItem('statusTime', timeSynced ? 'ok' : 'warn', text + ' (' + timeSource + ')');
   }
 
   async function updateStatusBar() {
+    let data = null;
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-
-      // Recordings count and total size
-      const recEl = document.getElementById('statusRecordings');
-      if (recEl) {
-        const count = data.recordings.count;
-        const size = formatBytes(data.recordings.total_size_bytes);
-        recEl.textContent = count + ' recordings, ' + size;
-      }
-
-      // Disk usage
-      const diskEl = document.getElementById('statusDisk');
-      if (diskEl) {
-        const free = formatBytes(data.disk.free_bytes);
-        const total = formatBytes(data.disk.total_bytes);
-        diskEl.textContent = 'Disk: ' + free + ' free of ' + total;
-      }
-
-      // Service state
-      const svcEl = document.getElementById('statusService');
-      if (svcEl) {
-        const state = data.service.state;
-        svcEl.textContent = 'Scanner: ' + state;
-        svcEl.className = 'status-item ' + state;
-      }
+      if (res.ok) data = await res.json();
     } catch (err) {
-      // Silently ignore; status bar is non-critical
+      // Handled below: every item turns red
     }
+
+    // Time and NTP server
+    const time = data && data.time;
+    clockOffsetMs = time ? time.epoch * 1000 - Date.now() : null;
+    if (time) {
+      timeSynced = time.synchronized;
+      timeSource = time.synchronized
+        ? 'NTP: ' + (time.server || 'unknown server')
+        : 'NTP not synchronized';
+    }
+    updateClock();
+
+    // Recordings count and total size
+    const rec = data && data.recordings;
+    if (rec && rec.ok) {
+      setStatusItem('statusRecordings', 'ok',
+        rec.count + ' recordings, ' + formatBytes(rec.total_size_bytes));
+    } else {
+      setStatusItem('statusRecordings', 'bad', 'Recordings unavailable');
+    }
+
+    // Disk usage: yellow from 80 % used, red from 90 %
+    const disk = data && data.disk;
+    if (disk && disk.total_bytes > 0) {
+      const usedPct = 100 * (disk.total_bytes - disk.free_bytes) / disk.total_bytes;
+      const level = usedPct >= 90 ? 'bad' : usedPct >= 80 ? 'warn' : 'ok';
+      setStatusItem('statusDisk', level,
+        'Disk: ' + formatBytes(disk.free_bytes) + ' free of ' + formatBytes(disk.total_bytes));
+    } else {
+      setStatusItem('statusDisk', 'bad', 'Disk: unavailable');
+    }
+
+    // Service state
+    const state = data && data.service ? data.service.state : 'unknown';
+    setStatusItem('statusService', state === 'active' ? 'ok' : 'bad', 'Scanner: ' + state);
   }
 
   loadRecordings();
@@ -758,9 +786,7 @@ function initRecordingsPage() {
   setInterval(loadRecordings, 10000);
 
   // Status bar: clock ticks every second, stats refresh every 30 seconds
-  updateClock();
-  updateStatusBar();
-  setInterval(updateClock, 1000);
+  updateStatusBar().then(() => setInterval(updateClock, 1000));
   setInterval(updateStatusBar, 30000);
 }
 
