@@ -139,6 +139,13 @@ fi
 #   sudo chown root:icecast /etc/radio-scanner/icecast.xml
 # fi
 
+# Recording names no longer have a prefix: update a config kept from an older version.
+CONF_MIGRATED=0
+if grep -q 'filename_template = "[^"]' /etc/radio-scanner/rtl_airband.conf; then
+  sudo sed -i 's/filename_template = "[^"]*";/filename_template = "";/' /etc/radio-scanner/rtl_airband.conf
+  CONF_MIGRATED=1
+fi
+
 ICECAST_SOURCE_PASS=/etc/radio-scanner/icecast-source.pass
 ICECAST_ADMIN_PASS=/etc/radio-scanner/icecast-admin.pass
 
@@ -162,7 +169,7 @@ fi
 
 SYSTEMD_CHANGED=0
 API_UNIT_CHANGED=0
-for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer radio-apply.service radio-apply.path radio-icecast.service; do
+for unit in radio-scanner.service radio-cleanup.service radio-cleanup.timer radio-apply.service radio-apply.path radio-icecast.service radio-rename.service radio-rename.path; do
   install_if_changed 0644 "$REPO_DIR/systemd/$unit" "/etc/systemd/system/$unit" || SYSTEMD_CHANGED=1
 done
 for unit in radio-tuning.service radio-api.service; do
@@ -190,6 +197,7 @@ fi
 echo "==> [8/10] Installing helpers, web UI, and backend (FastAPI venv)..."
 sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-apply-request" /usr/local/bin/radio-apply-request
 sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-tls-cert" /usr/local/bin/radio-tls-cert
+sudo install -m 0755 -o root -g root "$REPO_DIR/scripts/radio-rename-recording" /usr/local/bin/radio-rename-recording
 
 # Remove remnants of the old sudo-based solution (sudoers rule and helper),
 # so no extra root access remains after upgrade.
@@ -290,8 +298,12 @@ echo "==> [10/10] Enabling systemd services and timers..."
 if [ "$SYSTEMD_CHANGED" -eq 1 ]; then
   sudo systemctl daemon-reload
 fi
+sudo systemctl enable --now radio-rename.path
 sudo systemctl enable --now radio-icecast.service
 sudo systemctl enable --now radio-scanner.service
+if [ "$CONF_MIGRATED" -eq 1 ]; then
+  sudo systemctl try-restart radio-scanner.service
+fi
 sudo systemctl enable --now radio-cleanup.timer
 
 # radio-tuning is triggered from the UI only, never automatically at boot
