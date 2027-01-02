@@ -28,13 +28,13 @@ legend { font-weight: bold; }
 /* Recording table */
 .rec-table { display: block; width: 100%; }
 .rec-table thead, .rec-table tbody { display: block; width: 100%; }
-.rec-table tr { display: grid; grid-template-columns: 30px 220px 80px 160px 80px 1fr; width: 100%; align-items: center; }
-.rec-table th, .rec-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
-.rec-table th { font-size: 0.8rem; color: #666; text-align: left; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
+.rec-table tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; align-items: center; }
+.rec-table th, .rec-table td { min-width: 0; padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; text-align: center; }
+.rec-table th { font-size: 0.8rem; color: #666; padding: 0.3rem 0.5rem; border-bottom: 2px solid #ccc; cursor: pointer; user-select: none; white-space: nowrap; }
 .rec-table th:hover { color: #111; }
 .rec-table th .arrow { font-size: 0.7rem; margin-left: 0.25rem; }
 .rec-table tr:last-child td { border-bottom: none; }
-.rec-table .col-check { text-align: center; }
+.rec-table .col-check { text-align: left; }
 .rec-table .col-check input[type="checkbox"] { cursor: pointer; }
 .rec-table .col-duration { text-align: center; white-space: nowrap; font-size: 0.85rem; color: #444; }
 .rec-table .col-time { text-align: center; white-space: nowrap; font-size: 0.85rem; color: #666; }
