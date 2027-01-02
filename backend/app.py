@@ -64,7 +64,6 @@ class ScannerConfig(BaseModel):
     freq_mhz: float = Field(..., ge=24.0, le=1766.0)
     gain: float = Field(..., ge=0.0, le=50.0)
     squelch_threshold: float = Field(..., ge=-200.0, le=0.0)
-    filename_template: str = Field("LKVY", pattern=r"^[A-Za-z0-9_.-]+$")
     split_min_file_time: float = Field(1.0, ge=0.0, le=300.0)
     split_max_file_time: float = Field(3600.0, ge=10.0, le=86400.0)
     split_max_idle_time: float = Field(1.0, ge=0.1, le=60.0)
@@ -264,7 +263,6 @@ def parse_conf(path: Path) -> dict:
         "freq_mhz": 119.605,
         "gain": 32.8,
         "squelch_threshold": -30,
-        "filename_template": "LKVY",
         "split_min_file_time": 1.0,
         "split_max_file_time": 3600.0,
         "split_max_idle_time": 1.0,
@@ -282,8 +280,6 @@ def parse_conf(path: Path) -> dict:
         data["freq_mhz"] = round(int(m.group(1)) / 1_000_000, 3)
     if m := re.search(r"\bsquelch_threshold\s*=\s*(-?[0-9]+)", text):
         data["squelch_threshold"] = int(m.group(1))
-    if m := re.search(r'filename_template\s*=\s*"([^"]+)"', text):
-        data["filename_template"] = m.group(1)
     if m := re.search(r"\bsplit_min_file_time\s*=\s*([0-9.]+)", text):
         data["split_min_file_time"] = float(m.group(1))
     if m := re.search(r"\bsplit_max_file_time\s*=\s*([0-9.]+)", text):
@@ -336,7 +332,7 @@ def calculate_duration(name: str, mtime: int) -> float:
     approximates the recording end time (typically 1-2 s late). Good enough
     for an indicative value and needs no file reads.
     """
-    m = re.search(r'_(\d{8})_(\d{6})', name)
+    m = re.search(r'(?:^|_)(\d{8})_(\d{6})', name)
     if not m:
         return 0.0
     try:
@@ -378,8 +374,8 @@ def download_recordings(req: DownloadRequest):
             raise HTTPException(status_code=404, detail=f"File not found: {safe_name}")
         valid_files.append(safe_name)
 
-        # Extract date from filename (format: LKVY_YYYYMMDD_HHMMSS.mp3)
-        m = re.search(r'_(\d{8})_\d{6}', safe_name)
+        # Extract date from filename (format: YYYYMMDD_HHMMSS.mp3)
+        m = re.search(r'(?:^|_)(\d{8})_\d{6}', safe_name)
         if m:
             try:
                 dt = datetime.strptime(m.group(1), "%Y%m%d")
