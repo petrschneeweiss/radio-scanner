@@ -1,5 +1,4 @@
-// Shared script for index.html and settings.html.
-// Each page has its own init function, selected by the class on <body>.
+// Script for index.html: the recordings page and the Settings window.
 
 // ===== Recordings page (index.html) =====
 function initRecordingsPage() {
@@ -818,10 +817,19 @@ function initRecordingsPage() {
   setInterval(updateStatusBar, 30000);
 }
 
-// ===== Settings page (settings.html) =====
-function initSettingsPage() {
+// ===== Settings window =====
+function initSettingsDialog() {
   const statusEl = document.getElementById('status');
   const form = document.getElementById('cfg-form');
+  const dialog = document.getElementById('settingsDialog');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const loginForm = document.getElementById('loginForm');
+  const loginError = document.getElementById('loginError');
+  const settingsBody = document.getElementById('settingsBody');
+  const authForm = document.getElementById('authForm');
+  const authEnabled = document.getElementById('authEnabled');
+  let protectionEnabled = false;
+  let unlockMinutes = 5;
 
   function setStatus(kind, text) {
     statusEl.className = kind;
@@ -833,6 +841,8 @@ function initSettingsPage() {
     const raw = await res.text();
     let parsed = null;
     try { parsed = raw ? JSON.parse(raw) : null; } catch (_) {}
+    // The session expired (e.g. the computer was asleep): ask for the password.
+    if (res.status === 401) showLogin();
     if (!res.ok) {
       const detail = parsed && parsed.detail ? JSON.stringify(parsed.detail) : raw;
       throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
@@ -883,7 +893,7 @@ function initSettingsPage() {
   }
 
   async function withBusy(btn, fn) {
-    const buttons = Array.from(document.querySelectorAll('button'));
+    const buttons = Array.from(settingsBody.querySelectorAll('button'));
     buttons.forEach(b => b.disabled = true);
     if (btn) btn.dataset.origText = btn.textContent;
     try {
@@ -944,7 +954,7 @@ function initSettingsPage() {
   document.getElementById('tuning-start').addEventListener('click', (e) => {
     withBusy(e.currentTarget, async () => {
       const state = await submitAndWait('/api/tuning/start', getCfg());
-      if (state === 'ok') setListen(true);
+      if (state === 'ok' && dialog.open) setListen(true);
     });
   });
 
@@ -968,9 +978,154 @@ function initSettingsPage() {
     });
   });
 
-  initTlsDefaults();
-  loadConfig();
+  // ----- Password protection -----
+
+  // Closed lock = password required, open lock = Settings is accessible.
+  function showLockState(unlocked) {
+    settingsBtn.classList.toggle('unlocked', unlocked);
+    settingsBtn.title = unlocked ? 'Settings is unlocked' : 'Settings is locked by a password';
+  }
+
+  async function refreshLockState() {
+    const state = await callApi('/api/auth/status');
+    protectionEnabled = state.enabled;
+    unlockMinutes = state.timeout_minutes;
+    showLockState(state.unlocked);
+    return state;
+  }
+
+  function showLogin() {
+    showLockState(false);
+    setListen(false);
+    settingsBody.hidden = true;
+    loginForm.hidden = false;
+    loginForm.reset();
+    loginError.hidden = true;
+    document.getElementById('loginPassword').focus();
+  }
+
+  function updateAuthFields() {
+    document.getElementById('authPasswords').hidden = !authEnabled.checked;
+    document.getElementById('lockNow').hidden = !protectionEnabled;
+    document.getElementById('authPasswordLabel').textContent = protectionEnabled
+      ? 'New password (leave empty to keep the current one)'
+      : 'Password';
+  }
+
+  function fillAuthForm() {
+    authForm.reset();
+    authEnabled.checked = protectionEnabled;
+    document.getElementById('authTimeout').value = unlockMinutes;
+    updateAuthFields();
+  }
+
+  function showSettings() {
+    loginForm.hidden = true;
+    settingsBody.hidden = false;
+    form.reset();
+    setStatus('', '');
+    fillAuthForm();
+    initTlsDefaults();
+    loadConfig();
+  }
+
+  async function openSettings() {
+    loginForm.hidden = true;
+    settingsBody.hidden = true;
+    dialog.showModal();
+    try {
+      const state = await refreshLockState();
+      if (state.unlocked) showSettings();
+      else showLogin();
+    } catch (err) {
+      settingsBody.hidden = false;
+      setStatus('err', `Failed to open Settings: ${err.message}`);
+    }
+  }
+
+  settingsBtn.addEventListener('click', openSettings);
+  document.getElementById('settingsClose').addEventListener('click', () => dialog.close());
+
+  // Fires for the close button and for the Escape key.
+  dialog.addEventListener('close', async () => {
+    setListen(false);
+    loginForm.reset();
+    authForm.reset(); // Do not keep typed passwords in the page
+    try {
+      await callApi('/api/auth/leave', { method: 'POST' });
+      await refreshLockState();
+    } catch (_) {
+      // The lock icon is refreshed by the timer below
+    }
+  });
+
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    loginError.hidden = true;
+    const password = document.getElementById('loginPassword').value;
+    try {
+      await callApi('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      await refreshLockState();
+      showSettings();
+    } catch (err) {
+      loginError.textContent = err.message.replace(/^HTTP \d+: "(.*)"$/, '$1');
+      loginError.hidden = false;
+      document.getElementById('loginPassword').select();
+    }
+  });
+
+  authEnabled.addEventListener('change', updateAuthFields);
+
+  authForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    withBusy(e.submitter, async () => {
+      const enabled = authEnabled.checked;
+      const password = enabled ? document.getElementById('authPassword').value : '';
+      const repeat = enabled ? document.getElementById('authPasswordRepeat').value : '';
+      if (password !== repeat) throw new Error('Passwords do not match.');
+      if (enabled && !protectionEnabled && !password) throw new Error('Enter the password twice.');
+      await callApi('/api/auth/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled,
+          password,
+          password_repeat: repeat,
+          timeout_minutes: parseInt(document.getElementById('authTimeout').value, 10)
+        })
+      });
+      await refreshLockState();
+      fillAuthForm();
+      setStatus('ok', protectionEnabled
+        ? `Settings is protected by a password. It stays unlocked for ${unlockMinutes} min after closing.`
+        : 'Password protection is off.');
+    });
+  });
+
+  document.getElementById('lockNow').addEventListener('click', async () => {
+    try {
+      await callApi('/api/auth/lock', { method: 'POST' });
+      dialog.close();
+    } catch (err) {
+      setStatus('err', err.message);
+    }
+  });
+
+  // While the window is open, keep the session alive. While it is closed, watch
+  // for the session to expire, so the lock icon closes.
+  setInterval(() => {
+    const request = dialog.open && !settingsBody.hidden
+      ? callApi('/api/auth/touch', { method: 'POST' })
+      : refreshLockState();
+    request.catch(() => {});
+  }, 20000);
+
+  refreshLockState().catch(() => {});
 }
 
-if (document.body.classList.contains('page-index')) initRecordingsPage();
-if (document.body.classList.contains('page-settings')) initSettingsPage();
+initRecordingsPage();
+initSettingsDialog();
