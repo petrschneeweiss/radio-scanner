@@ -80,8 +80,8 @@ def validate_config(req: dict) -> dict:
             "freq_mhz": float(req["freq_mhz"]),
             "gain": float(req["gain"]),
             "squelch_threshold": float(req["squelch_threshold"]),
-            "mp3_bitrate": int(req["mp3_bitrate"]),
             "filename_template": str(req["filename_template"]),
+            "retention_days": int(req["retention_days"]),
         }
     except (KeyError, TypeError, ValueError) as exc:
         raise RequestError(f"Invalid configuration: {exc}") from exc
@@ -91,19 +91,16 @@ def validate_config(req: dict) -> dict:
         raise RequestError("Gain out of range 0–50")
     if not -200.0 <= cfg["squelch_threshold"] <= 0.0:
         raise RequestError("Squelch out of range -200–0")
-    if not 32 <= cfg["mp3_bitrate"] <= 320:
-        raise RequestError("Bitrate out of range 32–320")
     if not FILENAME_RE.fullmatch(cfg["filename_template"]):
         raise RequestError("Invalid filename_template")
     cfg["split_min_file_time"] = float(req.get("split_min_file_time", 1.0))
     cfg["split_max_file_time"] = float(req.get("split_max_file_time", 3600.0))
     cfg["split_max_idle_time"] = float(req.get("split_max_idle_time", 1.0))
     cfg["split_tx_drop_shorter_than"] = float(req.get("split_tx_drop_shorter_than", 0.0))
-    cfg["retention_hours"] = int(req.get("retention_hours", 720))
     if cfg["split_min_file_time"] > cfg["split_max_file_time"]:
         raise RequestError("split_min_file_time must not exceed split_max_file_time")
-    if not 1 <= cfg["retention_hours"] <= 8760:
-        raise RequestError("retention_hours out of range 1–8760")
+    if not 1 <= cfg["retention_days"] <= 365:
+        raise RequestError("retention_days out of range 1–365")
     return cfg
 
 
@@ -122,7 +119,6 @@ def render_conf(cfg: dict, record: bool, password: str = "") -> str:
             split_max_file_time = {cfg['split_max_file_time']};
             split_max_idle_time = {cfg['split_max_idle_time']};
             split_tx_drop_shorter_than = {cfg['split_tx_drop_shorter_than']};
-            bitrate = {cfg['mp3_bitrate']};
           }}
         );"""
     else:
@@ -136,7 +132,6 @@ def render_conf(cfg: dict, record: bool, password: str = "") -> str:
             name = "radio-scanner tuning";
             username = "source";
             password = "{password}";
-            bitrate = {cfg['mp3_bitrate']};
           }}
         );"""
     return f"""devices:
@@ -161,31 +156,31 @@ def render_conf(cfg: dict, record: bool, password: str = "") -> str:
 """
 
 
-def update_retention_hours(hours: int) -> None:
-    """Update RETENTION_HOURS in scanner.env (add or replace the line)."""
+def update_retention_days(days: int) -> None:
+    """Update RETENTION_DAYS in scanner.env (add or replace the line)."""
     if not ENV_PATH.exists():
         return
     lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
     new_lines = []
     found = False
     for line in lines:
-        if line.strip().startswith("RETENTION_HOURS="):
-            new_lines.append(f"RETENTION_HOURS={hours}")
+        if line.strip().startswith("RETENTION_DAYS="):
+            new_lines.append(f"RETENTION_DAYS={days}")
             found = True
-        elif line.strip().startswith("RETENTION_DAYS="):
-            # Remove old RETENTION_DAYS line
+        elif line.strip().startswith("RETENTION_HOURS="):
+            # Remove the line written by older versions
             continue
         else:
             new_lines.append(line)
     if not found:
-        new_lines.append(f"RETENTION_HOURS={hours}")
+        new_lines.append(f"RETENTION_DAYS={days}")
     atomic_write(ENV_PATH, "\n".join(new_lines) + "\n")
 
 
 def do_record(req: dict) -> str:
     cfg = validate_config(req)
     atomic_write(CONF_PATH, render_conf(cfg, record=True))
-    update_retention_hours(cfg["retention_hours"])
+    update_retention_days(cfg["retention_days"])
     # Listening and recording cannot hold the dongle simultaneously.
     systemctl("stop", "radio-tuning.service", check=False)
     systemctl("restart", "radio-scanner.service")
