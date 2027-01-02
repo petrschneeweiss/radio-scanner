@@ -1,0 +1,13 @@
+[Unit]
+Description=Remove the leading underscore from recording names
+# Runs after every transmission, so the default start rate limit must not apply.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=radio
+Group=radio
+ExecStart=/usr/local/bin/radio-rename-recording
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/radio-scanner/recordings
