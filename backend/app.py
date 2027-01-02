@@ -323,9 +323,32 @@ def regenerate_tls(req: SanRequest):
     return {"request_id": enqueue("tls-regen", {"sans": req.sans})}
 
 
+def timedatectl(*args: str) -> str:
+    """Run timedatectl (no root required), return "" on any failure."""
+    try:
+        result = subprocess.run(
+            ["timedatectl", *args], capture_output=True, text=True, timeout=5,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def read_time_status() -> dict:
+    """Current system time and the NTP server used by systemd-timesyncd."""
+    synchronized = timedatectl("show", "--property=NTPSynchronized", "--value") == "yes"
+    server = ""
+    if synchronized:
+        server = (
+            timedatectl("show-timesync", "--property=ServerName", "--value")
+            or timedatectl("show-timesync", "--property=ServerAddress", "--value")
+        )
+    return {"epoch": time.time(), "synchronized": synchronized, "server": server}
+
+
 @app.get("/api/status")
 def get_status():
-    """Return system status: disk usage, recordings summary, and service state."""
+    """Return system status: time, disk usage, recordings summary, and service state."""
     import shutil
 
     # Disk usage for the volume containing recordings
@@ -344,6 +367,7 @@ def get_status():
     # Recordings summary: count and total size
     recordings_count = 0
     recordings_size = 0
+    recordings_ok = False
     if RECORDINGS_DIR.is_dir():
         try:
             with os.scandir(RECORDINGS_DIR) as it:
@@ -356,6 +380,7 @@ def get_status():
                         continue
                     recordings_count += 1
                     recordings_size += st.st_size
+            recordings_ok = True
         except OSError:
             pass
 
@@ -377,10 +402,13 @@ def get_status():
             "free_bytes": disk_free,
         },
         "recordings": {
+            "ok": recordings_ok,
             "count": recordings_count,
             "total_size_bytes": recordings_size,
         },
         "service": {
             "state": service_state,
         },
+        # Read last, so the timestamp is as close to the response as possible.
+        "time": read_time_status(),
     }
