@@ -1,6 +1,7 @@
 import io
 import json
 import calendar
+import hashlib
 import os
 import re
 import secrets
@@ -13,8 +14,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 # API does not run with root privileges. Requests are written to the inbox
@@ -47,13 +48,12 @@ class ScannerConfig(BaseModel):
     freq_mhz: float = Field(..., ge=24.0, le=1766.0)
     gain: float = Field(..., ge=0.0, le=50.0)
     squelch_threshold: float = Field(..., ge=-200.0, le=0.0)
-    mp3_bitrate: int = Field(128, ge=32, le=320)
     filename_template: str = Field("LKVY", pattern=r"^[A-Za-z0-9_.-]+$")
     split_min_file_time: float = Field(1.0, ge=0.0, le=300.0)
     split_max_file_time: float = Field(3600.0, ge=10.0, le=86400.0)
     split_max_idle_time: float = Field(1.0, ge=0.1, le=60.0)
     split_tx_drop_shorter_than: float = Field(0.0, ge=0.0, le=300.0)
-    retention_hours: int = Field(720, ge=1, le=8760)  # 1 hour to 1 year
+    retention_days: int = Field(..., ge=1, le=365)  # no default: it drives deletion
 
 
 class SanRequest(BaseModel):
@@ -76,7 +76,6 @@ def parse_conf(path: Path) -> dict:
         "freq_mhz": 119.605,
         "gain": 32.8,
         "squelch_threshold": -30,
-        "mp3_bitrate": 96,
         "filename_template": "LKVY",
         "split_min_file_time": 1.0,
         "split_max_file_time": 3600.0,
@@ -97,8 +96,6 @@ def parse_conf(path: Path) -> dict:
         data["squelch_threshold"] = int(m.group(1))
     if m := re.search(r'filename_template\s*=\s*"([^"]+)"', text):
         data["filename_template"] = m.group(1)
-    if m := re.search(r"\bbitrate\s*=\s*([0-9]+)", text):
-        data["mp3_bitrate"] = int(m.group(1))
     if m := re.search(r"\bsplit_min_file_time\s*=\s*([0-9.]+)", text):
         data["split_min_file_time"] = float(m.group(1))
     if m := re.search(r"\bsplit_max_file_time\s*=\s*([0-9.]+)", text):
@@ -110,27 +107,24 @@ def parse_conf(path: Path) -> dict:
     return data
 
 
-def read_retention_hours() -> int:
-    """Read RETENTION_HOURS from scanner.env, fallback to 720 (30 days)."""
-    if not ENV_PATH.exists():
-        return 720
-    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("RETENTION_HOURS="):
-            try:
-                return int(line.split("=", 1)[1].strip())
-            except ValueError:
-                pass
-    # Fallback: try RETENTION_DAYS and convert to hours
-    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("RETENTION_DAYS="):
-            try:
-                return int(line.split("=", 1)[1].strip()) * 24
-            except ValueError:
-                pass
-    return 720
+def read_retention_days() -> int:
+    """Read RETENTION_DAYS from scanner.env, fallback to 30.
 
+    RETENTION_HOURS was written by older versions and is rounded up to whole
+    days. It is removed from the file on the next save.
+    """
+    if not ENV_PATH.exists():
+        return 30
+    values = {}
+    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.strip().partition("=")
+        try:
+            values[key] = int(value.strip())
+        except ValueError:
+            pass
+    if "RETENTION_HOURS" in values:
+        return -(-values["RETENTION_HOURS"] // 24)
+    return values.get("RETENTION_DAYS", 30)
 
 def normalize_san(part: str) -> str:
     # OpenSSL outputs IP as "IP Address:x"; our validation expects "IP:x".
@@ -143,16 +137,16 @@ def normalize_san(part: str) -> str:
 @app.get("/api/config")
 def get_config():
     data = parse_conf(CONF_PATH)
-    data["retention_hours"] = read_retention_hours()
+    data["retention_days"] = read_retention_days()
     return data
 
 
 def calculate_duration(name: str, mtime: int) -> float:
     """Calculate duration from filename start time and file modification time.
 
-    RTL-SDR-Airband closes the file when transmission ends, so mtime
-    accurately represents the recording end time. This avoids bitrate
-    guessing and works for any encoding format.
+    RTL-SDR-Airband closes the file shortly after transmission ends, so mtime
+    approximates the recording end time (typically 1-2 s late). Good enough
+    for an indicative value and needs no file reads.
     """
     m = re.search(r'_(\d{8})_(\d{6})', name)
     if not m:
@@ -241,7 +235,7 @@ def download_recordings(req: DownloadRequest):
 
 
 @app.get("/api/recordings")
-def list_recordings():
+def list_recordings(if_none_match: str | None = Header(None)):
     if not RECORDINGS_DIR.is_dir():
         return {"files": []}
 
@@ -258,8 +252,18 @@ def list_recordings():
                 continue
             entries.append((entry.name, st))
 
-    # Duration is calculated from filename timestamp and mtime
     entries.sort(key=lambda item: item[1].st_mtime, reverse=True)
+
+    # ETag lets the client skip the download while the directory is unchanged.
+    digest = hashlib.sha1()
+    for name, st in entries:
+        digest.update(f"{name}:{st.st_size}:{int(st.st_mtime)}\n".encode())
+    etag = f'"{digest.hexdigest()}"'
+    # nginx may turn the ETag into a weak one (W/ prefix) when it compresses.
+    if if_none_match and if_none_match.removeprefix("W/") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+
+    # Duration is calculated from filename timestamp and mtime
     items = [
         {
             "name": name,
@@ -269,7 +273,7 @@ def list_recordings():
         }
         for name, st in entries
     ]
-    return {"files": items}
+    return JSONResponse({"files": items}, headers={"ETag": etag})
 
 
 @app.post("/api/config", status_code=202)
