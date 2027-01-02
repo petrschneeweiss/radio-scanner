@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for new radio-scanner recordings
+
+[Path]
+PathExistsGlob=/srv/radio-scanner/recordings/_*.mp3
+Unit=radio-rename.service
+
+[Install]
+WantedBy=multi-user.target
