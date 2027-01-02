@@ -22,7 +22,7 @@ function initRecordingsPage() {
   let allFiles = [];
   let enrichedFiles = []; // Files with pre-parsed timestamps
   let periodCounts = { day: {}, week: {}, month: {} }; // Precomputed period counts
-  let lastSignature = '';
+  let lastEtag = ''; // Version of the recordings list we already have
   let sortCol = 'mtime';
   let sortAsc = false;
   let currentPeriod = 'all'; // 'day', 'week', 'month', 'all'
@@ -300,29 +300,46 @@ function initRecordingsPage() {
     return table.getBoundingClientRect().top + window.scrollY;
   }
 
+  // A re-render replaces the rows, so the playing <audio> element is taken out
+  // and put back into its new row. Done within one task, playback continues.
+  function findPlayingAudio() {
+    return Array.from(document.querySelectorAll('#recTbody audio')).find(a => !a.paused);
+  }
+
+  function restorePlayingAudio(playing) {
+    if (!playing) return;
+    const fresh = Array.from(document.querySelectorAll('#recTbody audio'))
+      .find(a => a.getAttribute('src') === playing.getAttribute('src'));
+    if (fresh && fresh !== playing) fresh.replaceWith(playing);
+  }
+
   // Render only the visible window of rows, using top/bottom spacers to keep
-  // the scrollbar proportional to the full list.
-  function renderVisibleRows() {
+  // the scrollbar proportional to the full list. Without `force` (scroll,
+  // resize) the DOM is left alone while the viewport is well inside the
+  // rendered rows.
+  function renderVisibleRows(force) {
     const tbody = document.getElementById('recTbody');
     if (!tbody) return;
 
     const total = currentSorted.length;
     if (total === 0) return;
 
-    const viewportHeight = window.innerHeight;
-    const tableTop = getTableTopOffset();
-    const scrollY = window.scrollY;
+    // Rows currently in view (indexes relative to table body)
+    const top = window.scrollY - getTableTopOffset();
+    const firstInView = Math.min(total - 1, Math.max(0, Math.floor(top / rowHeight)));
+    const inView = Math.ceil(window.innerHeight / rowHeight);
+    const lastInView = Math.min(total, firstInView + inView);
 
-    // First row index currently in view (relative to table body)
-    const rowsAbove = Math.max(0, Math.floor((scrollY + viewportHeight * 0 - tableTop) / rowHeight));
-    let start = Math.max(0, rowsAbove - OVERSCAN);
-    let end = Math.min(total, start + MAX_DOM_ROWS);
-
-    // If the list is short enough to fit entirely, no spacers needed
-    if (total <= MAX_DOM_ROWS) {
-      start = 0;
-      end = total;
+    if (!force &&
+        visibleStart <= Math.max(0, firstInView - OVERSCAN) &&
+        visibleEnd >= Math.min(total, lastInView + OVERSCAN)) {
+      return;
     }
+
+    // Center the window on the viewport, so the next re-render is far away
+    const margin = Math.max(OVERSCAN, Math.floor((MAX_DOM_ROWS - inView) / 2));
+    let start = Math.max(0, Math.min(firstInView - margin, total - MAX_DOM_ROWS));
+    let end = Math.min(total, start + MAX_DOM_ROWS);
 
     visibleStart = start;
     visibleEnd = end;
@@ -341,7 +358,9 @@ function initRecordingsPage() {
       html += '<tr class="spacer-row"><td colspan="6" style="height:' + bottomSpacerHeight + 'px;padding:0;border:none;"></td></tr>';
     }
 
+    const playing = findPlayingAudio();
     tbody.innerHTML = html;
+    restorePlayingAudio(playing);
     attachCheckboxHandlers();
     attachDownloadLinkHandlers();
     updateCountInfo();
@@ -365,22 +384,30 @@ function initRecordingsPage() {
       return;
     }
 
+    // Automatic data refresh: keep the table and replace only the rows, so the
+    // scroll position and playback are not lost.
+    if (!resetScroll && document.getElementById('recTbody')) {
+      renderVisibleRows(true);
+      return;
+    }
+
+    // Reset scroll only on explicit user actions (filter/sort/period).
+    if (resetScroll) window.scrollTo(0, 0);
+
+    const playing = findPlayingAudio();
     el.innerHTML = buildTableHeader();
     attachSortHandlers();
     attachSelectAllHandler();
 
     // Measure actual row height after first paint, then render the window
-    renderVisibleRows();
+    renderVisibleRows(true);
     const firstRow = document.querySelector('#recTbody tr:not(.spacer-row)');
     if (firstRow) {
       const h = firstRow.getBoundingClientRect().height;
       if (h > 0) rowHeight = h;
     }
-    renderVisibleRows();
-
-    // Reset scroll only on explicit user actions (filter/sort/period),
-    // not on automatic data refresh, to avoid yanking the user's position.
-    if (resetScroll) window.scrollTo(0, 0);
+    renderVisibleRows(true);
+    restorePlayingAudio(playing);
   }
 
   function renderAndStore(resetScroll) {
@@ -405,20 +432,21 @@ function initRecordingsPage() {
   async function loadRecordings() {
     const el = document.getElementById('content');
     try {
-      const res = await fetch('/api/recordings', { cache: 'no-store' });
+      const headers = lastEtag ? { 'If-None-Match': lastEtag } : {};
+      const res = await fetch('/api/recordings', { cache: 'no-store', headers });
+      if (res.status === 304) return; // Nothing changed
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`API returned HTTP ${res.status}${text ? `: ${text}` : ''}`);
       }
       const data = await res.json();
       const files = Array.isArray(data.files) ? data.files : [];
-      const signature = files.map(f => f.name + ':' + f.size).join(',');
-      if (signature === lastSignature) return;
-      lastSignature = signature;
       allFiles = files;
       precomputeMetadata(files);
       renderAndStore(false);
+      lastEtag = res.headers.get('ETag') || '';
     } catch (err) {
+      lastEtag = ''; // The table gets replaced by the error, load it again next time
       const msg = err && err.message ? err.message : 'Unknown error loading recordings.';
       el.innerHTML = `<div class="error">Failed to load recordings: ${escapeHtml(msg)}</div>`;
     }
@@ -823,19 +851,18 @@ function initSettingsPage() {
       freq_mhz: parseNum(fd, 'freq_mhz', false),
       gain: parseNum(fd, 'gain', false),
       squelch_threshold: parseNum(fd, 'squelch_threshold', true),
-      mp3_bitrate: parseNum(fd, 'mp3_bitrate', true),
       filename_template: String(fd.get('filename_template') || '').trim(),
       split_min_file_time: parseNum(fd, 'split_min_file_time', false),
       split_max_file_time: parseNum(fd, 'split_max_file_time', false),
       split_max_idle_time: parseNum(fd, 'split_max_idle_time', false),
       split_tx_drop_shorter_than: parseNum(fd, 'split_tx_drop_shorter_than', false),
-      retention_hours: parseNum(fd, 'retention_hours', true)
+      retention_days: parseNum(fd, 'retention_days', true)
     };
     if (Number.isNaN(cfg.freq_mhz) || Number.isNaN(cfg.squelch_threshold) || cfg.squelch_threshold > 0) {
       throw new Error('Check form values (squelch must be <= 0).');
     }
-    if (!cfg.retention_hours || cfg.retention_hours < 1 || cfg.retention_hours > 8760) {
-      throw new Error('Retention hours must be between 1 and 8760.');
+    if (!cfg.retention_days || cfg.retention_days < 1 || cfg.retention_days > 365) {
+      throw new Error('Retention days must be between 1 and 365.');
     }
     return cfg;
   }
