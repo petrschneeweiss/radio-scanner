@@ -4,4 +4,5 @@ Description=Radio Scanner - cleanup old recordings
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/radio-scanner/scanner.env
-ExecStart=/bin/sh -c 'HOURS=${RETENTION_HOURS:-720}; find "${RECORDINGS_DIR}" -type f -name "*.mp3" -mmin +$(( HOURS * 60 )) -delete && find "${RECORDINGS_DIR}" -mindepth 1 -type d -empty -delete'
+# $$ passes a literal $ to the shell. RETENTION_HOURS exists only until the first save after an upgrade.
+ExecStart=/bin/sh -c 'MIN=$$(( $${RETENTION_DAYS:-30} * 1440 )); [ -n "$$RETENTION_HOURS" ] && MIN=$$(( RETENTION_HOURS * 60 )); find "${RECORDINGS_DIR}" -type f -name "*.mp3" -mmin +$$MIN -delete && find "${RECORDINGS_DIR}" -mindepth 1 -type d -empty -delete'
