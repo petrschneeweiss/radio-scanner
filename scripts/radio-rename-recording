@@ -1,0 +1,17 @@
+#!/bin/sh
+# rtl_airband always puts "_" before the date. With an empty filename_template
+# that gives _YYYYMMDD_HHMMSS.mp3, so the leading underscore is removed here.
+# Triggered by radio-rename.path. Files still being written end with .tmp.
+set -eu
+cd "${1:-/srv/radio-scanner/recordings}"
+for f in _*.mp3; do
+  [ -f "$f" ] || continue
+  target="${f#_}"
+  if [ -e "$target" ]; then
+    # Two recordings started within the same second: append, do not overwrite.
+    cat "$f" >> "$target"
+    rm -- "$f"
+  else
+    mv -- "$f" "$target"
+  fi
+done
