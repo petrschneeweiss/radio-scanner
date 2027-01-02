@@ -8,13 +8,14 @@ import secrets
 import socket
 import stat
 import subprocess
+import threading
 import time
 import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -30,6 +31,21 @@ CONF_PATH = Path("/etc/radio-scanner/rtl_airband.conf")
 ENV_PATH = Path("/etc/radio-scanner/scanner.env")
 CERT_PATH = Path("/etc/radio-scanner/tls/fullchain.pem")
 REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
+
+# Password protection of Settings. STATE_DIRECTORY is set by systemd
+# (StateDirectory= in radio-api.service) and survives reboots.
+AUTH_PATH = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/radio-scanner-api")) / "auth.json"
+SESSION_COOKIE = "radio_settings"
+DEFAULT_UNLOCK_MINUTES = 5
+# While the Settings window is open the browser refreshes its session every
+# 20 s, but background tabs may be throttled to once a minute.
+OPEN_WINDOW_MIN_SECONDS = 150
+MAX_LOGIN_FAILURES = 5
+LOGIN_BLOCK_SECONDS = 60
+
+auth_lock = threading.Lock()
+sessions: dict[str, float] = {}  # token -> expiry (time.monotonic)
+login_failures: dict[str, tuple[int, float]] = {}  # client IP -> (count, last failure)
 
 
 @asynccontextmanager
@@ -58,6 +74,178 @@ class ScannerConfig(BaseModel):
 
 class SanRequest(BaseModel):
     sans: list[str]
+
+
+class LoginRequest(BaseModel):
+    password: str = Field(..., max_length=128)
+
+
+class AuthSettings(BaseModel):
+    enabled: bool
+    password: str = Field("", max_length=128)  # empty = keep the current one
+    password_repeat: str = Field("", max_length=128)
+    timeout_minutes: int = Field(..., ge=1, le=1440)
+
+
+def read_auth() -> dict:
+    """Stored protection settings. A missing file means no protection.
+
+    A damaged file raises, so the API fails closed instead of unlocking.
+    """
+    try:
+        return json.loads(AUTH_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"timeout_minutes": DEFAULT_UNLOCK_MINUTES}
+
+
+def write_auth(auth: dict) -> None:
+    tmp = AUTH_PATH.with_name(".auth.json.tmp")
+    tmp.write_text(json.dumps(auth), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, AUTH_PATH)
+
+
+def hash_password(password: str, salt: bytes) -> str:
+    return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1).hex()
+
+
+def session_token(request: Request) -> str | None:
+    """Token of a valid (not expired) session, otherwise None."""
+    token = request.cookies.get(SESSION_COOKIE)
+    with auth_lock:
+        if token and sessions.get(token, 0) > time.monotonic():
+            return token
+    return None
+
+
+def refresh_session(token: str, seconds: float) -> None:
+    with auth_lock:
+        if token in sessions:
+            sessions[token] = time.monotonic() + seconds
+
+
+def start_session(response: Response, auth: dict) -> None:
+    token = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with auth_lock:
+        for old in [t for t, expiry in sessions.items() if expiry <= now]:
+            del sessions[old]
+        sessions[token] = now + open_window_seconds(auth)
+    response.set_cookie(
+        SESSION_COOKIE, token, path="/api", secure=True, httponly=True, samesite="strict",
+    )
+
+
+def open_window_seconds(auth: dict) -> float:
+    return max(auth["timeout_minutes"] * 60, OPEN_WINDOW_MIN_SECONDS)
+
+
+def require_unlocked(request: Request) -> None:
+    """Reject the request if Settings is password protected and locked."""
+    auth = read_auth()
+    if not auth.get("hash"):
+        return
+    token = session_token(request)
+    if token is None:
+        raise HTTPException(status_code=401, detail="Settings is locked")
+    refresh_session(token, open_window_seconds(auth))
+
+
+protected = [Depends(require_unlocked)]
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    """Lock state for the lock icon. Does not extend the session."""
+    auth = read_auth()
+    enabled = bool(auth.get("hash"))
+    return {
+        "enabled": enabled,
+        "unlocked": not enabled or session_token(request) is not None,
+        "timeout_minutes": auth["timeout_minutes"],
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest, request: Request, response: Response):
+    auth = read_auth()
+    if not auth.get("hash"):
+        return {"ok": True}
+
+    client = request.client.host if request.client else ""
+    with auth_lock:
+        count, last = login_failures.get(client, (0, 0.0))
+        if time.monotonic() - last > LOGIN_BLOCK_SECONDS:
+            count = 0
+        if count >= MAX_LOGIN_FAILURES:
+            raise HTTPException(status_code=429, detail="Too many attempts, wait a minute")
+        # Counted before the check, so parallel requests cannot bypass the limit.
+        login_failures[client] = (count + 1, time.monotonic())
+
+    digest = hash_password(req.password, bytes.fromhex(auth["salt"]))
+    if not secrets.compare_digest(digest, auth["hash"]):
+        raise HTTPException(status_code=403, detail="Wrong password")
+
+    with auth_lock:
+        login_failures.pop(client, None)
+    start_session(response, auth)
+    return {"ok": True}
+
+
+@app.post("/api/auth/touch", dependencies=protected)
+def auth_touch():
+    """Keep the session alive while the Settings window is open."""
+    return {"ok": True}
+
+
+@app.post("/api/auth/leave")
+def auth_leave(request: Request):
+    """The Settings window was closed, start the unlock countdown."""
+    if token := session_token(request):
+        refresh_session(token, read_auth()["timeout_minutes"] * 60)
+    return {"ok": True}
+
+
+@app.post("/api/auth/lock")
+def auth_lock_now(request: Request, response: Response):
+    with auth_lock:
+        sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+    response.delete_cookie(SESSION_COOKIE, path="/api")
+    return {"ok": True}
+
+
+@app.post("/api/auth/settings", dependencies=protected)
+def save_auth_settings(req: AuthSettings, response: Response):
+    auth = read_auth()
+    new_auth = {"timeout_minutes": req.timeout_minutes}
+    password_changed = False
+
+    if req.enabled:
+        if req.password or req.password_repeat:
+            if req.password != req.password_repeat:
+                raise HTTPException(status_code=400, detail="Passwords do not match")
+            if len(req.password) < 4:
+                raise HTTPException(status_code=400, detail="Password must have at least 4 characters")
+            salt = secrets.token_bytes(16)
+            new_auth["salt"] = salt.hex()
+            new_auth["hash"] = hash_password(req.password, salt)
+            password_changed = True
+        elif auth.get("hash"):
+            new_auth["salt"] = auth["salt"]
+            new_auth["hash"] = auth["hash"]
+        else:
+            raise HTTPException(status_code=400, detail="Enter the password twice")
+
+    write_auth(new_auth)
+
+    # A new or removed password ends all sessions. The browser that has just
+    # set a password stays unlocked.
+    if password_changed or not req.enabled:
+        with auth_lock:
+            sessions.clear()
+    if password_changed:
+        start_session(response, new_auth)
+    return {"ok": True}
 
 
 def enqueue(action: str, payload: dict) -> str:
@@ -134,7 +322,7 @@ def normalize_san(part: str) -> str:
     return part
 
 
-@app.get("/api/config")
+@app.get("/api/config", dependencies=protected)
 def get_config():
     data = parse_conf(CONF_PATH)
     data["retention_days"] = read_retention_days()
@@ -276,17 +464,17 @@ def list_recordings(if_none_match: str | None = Header(None)):
     return JSONResponse({"files": items}, headers={"ETag": etag})
 
 
-@app.post("/api/config", status_code=202)
+@app.post("/api/config", status_code=202, dependencies=protected)
 def save_config(cfg: ScannerConfig):
     return {"request_id": enqueue("record", cfg.model_dump())}
 
 
-@app.post("/api/tuning/start", status_code=202)
+@app.post("/api/tuning/start", status_code=202, dependencies=protected)
 def start_tuning(cfg: ScannerConfig):
     return {"request_id": enqueue("tuning-start", cfg.model_dump())}
 
 
-@app.post("/api/tuning/stop", status_code=202)
+@app.post("/api/tuning/stop", status_code=202, dependencies=protected)
 def stop_tuning():
     return {"request_id": enqueue("tuning-stop", {})}
 
@@ -303,7 +491,7 @@ def request_status(request_id: str):
     raise HTTPException(status_code=404, detail="Unknown request")
 
 
-@app.get("/api/tls/info")
+@app.get("/api/tls/info", dependencies=protected)
 def tls_info():
     defaults = [f"DNS:{socket.gethostname()}"]
     if not CERT_PATH.exists():
@@ -317,7 +505,7 @@ def tls_info():
     return {"sans": sans or defaults}
 
 
-@app.post("/api/tls/regenerate", status_code=202)
+@app.post("/api/tls/regenerate", status_code=202, dependencies=protected)
 def regenerate_tls(req: SanRequest):
     if not req.sans:
         raise HTTPException(status_code=400, detail="Missing SAN entries")
